@@ -5,6 +5,8 @@ import { generateAccessToken } from '../../src/core/utils/jwt';
 import { Subscription } from '../../src/modules/subscription/subscription.model';
 import { Institution } from '../../src/modules/tenant/tenant.model';
 import { User } from '../../src/modules/user/user.model';
+import { WebhookEvent } from '../../src/modules/subscription/payment.model';
+import { computeWebhookHmac } from '../../src/modules/subscription/payment.service';
 
 describe('SaaS Subscriptions & License Management API Integration Tests', () => {
   const app = createApp();
@@ -174,15 +176,24 @@ describe('SaaS Subscriptions & License Management API Integration Tests', () => 
   });
 
   describe('POST /api/v1/subscriptions/webhook', () => {
-    it('should acknowledge payment gateway webhook events', async () => {
+    it('should acknowledge signed payment gateway webhook events', async () => {
+      process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_integration_test';
+      const rawBody = JSON.stringify({
+        event: 'payment.captured',
+        amount: 250000,
+        currency: 'INR',
+      });
+      const sig = computeWebhookHmac(rawBody, 'whsec_integration_test');
+      vi.spyOn(WebhookEvent, 'findOne').mockReturnValue({ lean: vi.fn().mockResolvedValue(null) } as any);
+      vi.spyOn(WebhookEvent, 'create').mockResolvedValue({} as any);
+
       const res = await request(app)
         .post('/api/v1/subscriptions/webhook')
-        .send({
-          event: 'payment.captured',
-          amount: 250000,
-          currency: 'INR',
-        });
+        .set('Content-Type', 'application/json')
+        .set('x-razorpay-signature', sig)
+        .send(rawBody);
 
+      delete process.env.RAZORPAY_WEBHOOK_SECRET;
       expect(res.status).toBe(200);
       expect(res.body.data.received).toBe(true);
       expect(res.body.data.event).toBe('payment.captured');

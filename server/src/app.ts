@@ -42,10 +42,19 @@ export const createApp = (): Application => {
 
   // Rate limiters temporarily removed for max-RPS benchmarking (restore before production!)
 
-  // Core Parsers & Compression
+  // Core Parsers & Compression (capture raw body for HMAC webhook verification)
   app.use(compression());
   app.use(cookieParser());
-  app.use(express.json({ limit: '10mb' }));
+  app.use(
+    express.json({
+      limit: '10mb',
+      verify: (req: any, _res, buf) => {
+        if (req.originalUrl?.startsWith('/api/v1/subscriptions/webhook')) {
+          req.rawBody = Buffer.from(buf);
+        }
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   // Logging in non-test mode

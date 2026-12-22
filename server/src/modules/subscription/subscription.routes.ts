@@ -28,6 +28,23 @@ router.get(
   SubscriptionController.getInvoices
 );
 
+// Razorpay Checkout Order & Verification
+router.post(
+  '/orders/student',
+  requireRoles('STUDENT'),
+  SubscriptionController.createStudentOrder
+);
+router.post(
+  '/orders/institution',
+  requireRoles('SUPER_ADMIN', 'INSTITUTION_ADMIN'),
+  SubscriptionController.createInstitutionOrder
+);
+router.post(
+  '/verify',
+  requireRoles('STUDENT', 'SUPER_ADMIN', 'INSTITUTION_ADMIN'),
+  SubscriptionController.verifyPayment
+);
+
 // Student subscription activation
 router.post(
   '/student/activate',

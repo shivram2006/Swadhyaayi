@@ -1,11 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { SubscriptionService } from './subscription.service';
+import { PaymentService } from './payment.service';
 import { User } from '../user/user.model';
 import { sendSuccess } from '../../core/utils/response';
 import {
   upgradeSubscriptionSchema,
+  createStudentOrderSchema,
+  createInstitutionOrderSchema,
+  verifyPaymentSchema,
   adjustSeatsSchema,
-  billingWebhookSchema,
 } from './subscription.schema';
 import { ValidationError } from '../../core/utils/appError';
 
@@ -36,6 +39,20 @@ export class SubscriptionController {
       }
 
       const parsed = upgradeSubscriptionSchema.parse(req.body);
+
+      // Paid institutional upgrades MUST go through verified Razorpay orders in production
+      if (process.env.NODE_ENV === 'production' && parsed.tier !== 'FREE_TRIAL') {
+        res.status(402).json({
+          success: false,
+          data: null,
+          error: {
+            code: 'PAYMENT_REQUIRED',
+            message: 'Simulated upgrades are disabled in production. Create a Razorpay order via /subscriptions/orders/institution.',
+          },
+        });
+        return;
+      }
+
       const upgraded = await SubscriptionService.upgradeSubscription(
         institutionId,
         parsed.tier,
@@ -43,6 +60,63 @@ export class SubscriptionController {
         parsed.additionalSeats
       );
       sendSuccess(res, upgraded);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async createStudentOrder(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = (req as any).user;
+      const userId = user?.userId || user?._id?.toString();
+      if (!userId) throw new ValidationError('Student authentication required');
+      const parsed = createStudentOrderSchema.parse(req.body);
+      const order = await PaymentService.createStudentOrder(
+        userId,
+        user?.institutionId?.toString(),
+        parsed.plan
+      );
+      sendSuccess(res, order, 201);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async createInstitutionOrder(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = (req as any).user;
+      const institutionId = user?.institutionId?.toString();
+      if (!institutionId) throw new ValidationError('Institution context required');
+      const parsed = createInstitutionOrderSchema.parse(req.body);
+      const order = await PaymentService.createInstitutionOrder(
+        institutionId,
+        parsed.tier,
+        parsed.billingCycle,
+        parsed.additionalSeats
+      );
+      sendSuccess(res, order, 201);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async verifyPayment(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = (req as any).user;
+      const parsed = verifyPaymentSchema.parse(req.body);
+      const result = await PaymentService.verifyCheckoutSignature(
+        parsed.razorpay_order_id,
+        parsed.razorpay_payment_id,
+        parsed.razorpay_signature,
+        user?.userId || user?._id?.toString(),
+        user?.institutionId?.toString()
+      );
+      sendSuccess(res, {
+        verified: true,
+        alreadyProcessed: result.alreadyProcessed,
+        orderId: parsed.razorpay_order_id,
+        status: result.order?.status || 'PAID',
+      });
     } catch (error) {
       next(error);
     }
@@ -86,26 +160,18 @@ export class SubscriptionController {
 
   static async handleWebhook(req: Request, res: Response, next: NextFunction) {
     try {
-      const webhookSecret = process.env.BILLING_WEBHOOK_SECRET;
-      const providedSig = req.headers['x-webhook-signature'] || req.headers['stripe-signature'] || req.headers['x-razorpay-signature'];
-      if (process.env.NODE_ENV === 'production' && (!webhookSecret || !providedSig)) {
-        res.status(401).json({
-          success: false,
-          data: null,
-          error: { code: 'UNAUTHORIZED', message: 'Missing or invalid billing webhook signature' },
-        });
-        return;
-      }
-      if (webhookSecret && providedSig !== webhookSecret) {
-        res.status(401).json({
-          success: false,
-          data: null,
-          error: { code: 'UNAUTHORIZED', message: 'Invalid billing webhook signature' },
-        });
-        return;
-      }
-      const parsed = billingWebhookSchema.parse(req.body);
-      sendSuccess(res, { received: true, event: parsed.event });
+      const rawBody: Buffer = Buffer.isBuffer(req.body)
+        ? req.body
+        : (req as any).rawBody instanceof Buffer
+          ? (req as any).rawBody
+          : Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+      const sigHeader = req.headers['x-razorpay-signature'];
+      const providedSig = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
+      const eventIdHeader = req.headers['x-razorpay-event-id'];
+      const eventId = Array.isArray(eventIdHeader) ? eventIdHeader[0] : eventIdHeader;
+
+      const result = await PaymentService.handleRazorpayWebhook(rawBody, providedSig, eventId);
+      sendSuccess(res, result);
     } catch (error) {
       next(error);
     }
@@ -124,12 +190,15 @@ export class SubscriptionController {
       if (!ALLOWED_PLANS.includes(rawPlan)) {
         throw new ValidationError(`Invalid plan. Must be one of: ${ALLOWED_PLANS.join(', ')}`);
       }
-      // Require payment verification for paid plans in production
-      if (process.env.NODE_ENV === 'production' && rawPlan !== 'CAMPUS_PASS' && !req.body?.paymentVerifiedToken) {
+      // Paid plans CANNOT be activated directly in production — must verify Razorpay order/webhook
+      if (process.env.NODE_ENV === 'production' && rawPlan !== 'CAMPUS_PASS') {
         res.status(402).json({
           success: false,
           data: null,
-          error: { code: 'PAYMENT_REQUIRED', message: 'Payment verification required to activate paid plans.' },
+          error: {
+            code: 'PAYMENT_REQUIRED',
+            message: 'Simulated payments are disabled in production. Use /subscriptions/orders/student and /subscriptions/verify.',
+          },
         });
         return;
       }

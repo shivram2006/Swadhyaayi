@@ -6,7 +6,7 @@
 | 1.1 | Docker Sandbox isolation (`SandboxRunner`) | DONE (Live attacks blocked by Docker) | `tsc` pass; `sandbox_isolation.test.ts` 3/3 pass; live Docker attack suite blocked until Docker Desktop installed |
 | 1.2 | Vulnerable packages (`mongoose`, `mongodb`, `zod`, `vitest`, `tinypool`) | DONE | `vitest@4.1.12`, `zod@4.6.7`, `mongoose@9.13.6` (`mongodb@7.9.1`). `npm audit`: Server `0/0/0/0`, Client `0/0/0/0`. `tsc` pass. Note: `EBADENGINE` warns Node `>=20.19.0` (host `v20.18.1`). |
 | 1.3 | Failing server tests (`assessment_ecosystem`, `sandbox_runner`, `codingJudge`) | DONE (Docker exec tests blocked) | `assessment_ecosystem` 10/10 pass (fixed stale cohort mocks, kept prod cohort scoping); `subscription_ecosystem` 8/8 pass; 26/26 non-Docker Vitest files (153/153 tests) pass. `sandbox_runner.test.ts` & 1/8 of `codingJudge.test.js` need live Docker (logged in `BLOCKED.md`). |
-| 2.4 | Real Razorpay order & raw-body HMAC webhook flow | PENDING | — |
+| 2.4 | Real Razorpay order & raw-body HMAC webhook flow | DONE (live keys pending user env) | Server-calculated pricing, `PaymentOrder` + `WebhookEvent` idempotency, raw-body `timingSafeEqual` HMAC, prod `402` lockout. `payment_razorpay.test.ts` 7/7 + `subscription_ecosystem.test.ts` 8/8. Env names in `.env.example`. |
 | 2.5 | Strict CSP on `client/public/_headers` & `client/vercel.json` | PENDING | — |
 | 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass) | PENDING | — |
 | 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` backup & delete (Atlas) | PENDING | — |
