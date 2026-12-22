@@ -107,7 +107,7 @@ export class SandboxRunner {
       '--user=10001:10001',
       '--read-only',
       '--tmpfs',
-      '/work:rw,exec,nosuid,nodev,size=64m',
+      '/work:rw,exec,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=0700',
       '--cap-drop=ALL',
       '--security-opt=no-new-privileges',
       '--memory=256m',

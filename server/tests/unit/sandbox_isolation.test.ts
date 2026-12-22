@@ -19,7 +19,7 @@ describe('SandboxRunner Docker Isolation Contract', () => {
     expect(args).toContain('--memory-swap=256m');
     expect(args).toContain('--cpus=0.5');
     expect(args).toContain('--pids-limit=64');
-    expect(args).toContain('/work:rw,exec,nosuid,nodev,size=64m');
+    expect(args).toContain('/work:rw,exec,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=0700');
     // Forbidden mounts & flags
     expect(args).not.toContain('-v');
     expect(args).not.toContain('--volume');
