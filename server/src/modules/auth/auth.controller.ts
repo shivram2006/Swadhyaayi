@@ -1,6 +1,55 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from './auth.service';
 import { sendSuccess } from '../../core/utils/response';
+
+const REFRESH_COOKIE_OPTIONS = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/api/v1/auth',
+  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+});
+
+const CSRF_COOKIE_OPTIONS = () => ({
+  httpOnly: false, // readable by SPA to echo in X-CSRF-Token header (double-submit)
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+});
+
+function setAuthCookies(res: Response, refreshToken: string): string {
+  const csrfToken = crypto.randomBytes(32).toString('hex');
+  res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS());
+  res.cookie('csrfToken', csrfToken, CSRF_COOKIE_OPTIONS());
+  return csrfToken;
+}
+
+function clearAuthCookies(res: Response): void {
+  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  res.clearCookie('csrfToken', { path: '/' });
+}
+
+function isValidCsrf(req: Request): boolean {
+  const cookieToken = req.cookies?.csrfToken;
+  const headerRaw = req.headers['x-csrf-token'];
+  const headerToken = Array.isArray(headerRaw) ? headerRaw[0] : headerRaw;
+  if (!cookieToken || !headerToken || typeof cookieToken !== 'string' || typeof headerToken !== 'string') {
+    return false;
+  }
+  const a = Buffer.from(cookieToken);
+  const b = Buffer.from(headerToken);
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function stripRefreshToken<T extends { tokens?: { accessToken: string; refreshToken?: string } }>(result: T) {
+  return {
+    ...result,
+    tokens: result.tokens ? { accessToken: result.tokens.accessToken } : undefined,
+  };
+}
 
 export class AuthController {
   static async getPublicInstitutions(_req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -12,18 +61,20 @@ export class AuthController {
     }
   }
 
+  static async getCsrfToken(req: Request, res: Response): Promise<void> {
+    let csrfToken = req.cookies?.csrfToken;
+    if (!csrfToken) {
+      csrfToken = crypto.randomBytes(32).toString('hex');
+      res.cookie('csrfToken', csrfToken, CSRF_COOKIE_OPTIONS());
+    }
+    sendSuccess(res, { csrfToken }, 200);
+  }
+
   static async registerStudent(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await AuthService.registerStudent(req.body);
-
-      res.cookie('refreshToken', result.tokens.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
-
-      sendSuccess(res, result, 201);
+      const csrfToken = setAuthCookies(res, result.tokens.refreshToken);
+      sendSuccess(res, { ...stripRefreshToken(result), csrfToken }, 201);
     } catch (error) {
       next(error);
     }
@@ -32,16 +83,8 @@ export class AuthController {
   static async registerInstitution(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await AuthService.registerInstitution(req.body);
-      
-      // Set refresh token in secure cookie
-      res.cookie('refreshToken', result.tokens.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      });
-
-      sendSuccess(res, result, 201);
+      const csrfToken = setAuthCookies(res, result.tokens.refreshToken);
+      sendSuccess(res, { ...stripRefreshToken(result), csrfToken }, 201);
     } catch (error) {
       next(error);
     }
@@ -51,15 +94,8 @@ export class AuthController {
     try {
       const { email, password } = req.body;
       const result = await AuthService.login(email, password);
-
-      res.cookie('refreshToken', result.tokens.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
-
-      sendSuccess(res, result, 200);
+      const csrfToken = setAuthCookies(res, result.tokens.refreshToken);
+      sendSuccess(res, { ...stripRefreshToken(result), csrfToken }, 200);
     } catch (error) {
       next(error);
     }
@@ -67,33 +103,48 @@ export class AuthController {
 
   static async refreshToken(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const token = req.cookies?.refreshToken || req.body?.refreshToken;
+      const token = req.cookies?.refreshToken;
       if (!token) {
-        res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Refresh token missing' } });
+        res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Refresh token cookie missing' },
+        });
+        return;
+      }
+
+      // Double-submit CSRF check for cookie-authenticated token refresh
+      if (!isValidCsrf(req)) {
+        res.status(403).json({
+          success: false,
+          error: { code: 'CSRF_INVALID', message: 'Missing or invalid CSRF token' },
+        });
         return;
       }
 
       const tokens = await AuthService.refreshToken(token);
-
-      res.cookie('refreshToken', tokens.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
-
-      sendSuccess(res, { accessToken: tokens.accessToken }, 200);
+      const csrfToken = setAuthCookies(res, tokens.refreshToken);
+      sendSuccess(res, { accessToken: tokens.accessToken, csrfToken }, 200);
     } catch (error) {
+      clearAuthCookies(res);
       next(error);
     }
   }
 
   static async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      // Enforce CSRF check if authenticating logout with refresh cookie
+      if (req.cookies?.refreshToken && !req.headers.authorization && !isValidCsrf(req)) {
+        res.status(403).json({
+          success: false,
+          error: { code: 'CSRF_INVALID', message: 'Missing or invalid CSRF token' },
+        });
+        return;
+      }
+
       if (req.user?.userId) {
         await AuthService.logout(req.user.userId);
       }
-      res.clearCookie('refreshToken');
+      clearAuthCookies(res);
       sendSuccess(res, { message: 'Logged out successfully' }, 200);
     } catch (error) {
       next(error);

@@ -11,7 +11,7 @@
 | 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass) | DONE | `rate-limit-redis@4.2.1` + `ioredis`; separate `api` (300/15m), `auth` (10/15m), `codeexec` (20/m); `RATE_LIMIT_FAIL_CLOSED` documented; `LOAD_TEST=true` strictly ignored in `production`. `rate_limiters.test.ts` 3/3 pass. |
 | 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` backup & delete (Atlas) | DONE | Confirmed `institutionId: 6b0537be3583bf14f57698d7` has no `Institution` doc (`subId: 6b06be43228945adab7a8c40`). Exported to git-ignored `backups/orphan_sub_6b0537be3583bf14f57698d7.backup.json` and deleted `1` record. |
 | 2.8 | Demo login absent from prod `dist/` | DONE | Rebuilt `client/dist/`; grep for `Password@123`, `student1@nit.ac.in`, `Demo quick-login` returned `0` matches (`DIST_CLEAN_NO_DEMO_CREDS`). |
-| 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | PENDING | — |
+| 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | DONE | Removed all `localStorage` tokens from `AuthContext.tsx`; refresh token HttpOnly cookie-only (`path: /api/v1/auth`, `sameSite: lax`, `secure` in prod) + double-submit `X-CSRF-Token` verified timing-safely. `auth_cookie_csrf.test.ts` 4/4 + `api_auth_rbac.test.ts` 9/9 pass. |
 | 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | PENDING | — |
 | 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | PENDING | — |
 | 3.12 | Bind Vite dev server to `127.0.0.1` | PENDING | — |

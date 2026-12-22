@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { User, Institution } from '../types/auth';
 
@@ -21,30 +21,66 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 axios.defaults.withCredentials = true;
 
-// Initialize Authorization header synchronously if token exists in localStorage
-const initialToken = localStorage.getItem('swadhyayi_token');
-if (initialToken) {
-  axios.defaults.headers.common['Authorization'] = `Bearer ${initialToken}`;
+// Access token & CSRF token live strictly in memory (never in localStorage)
+let inMemoryAccessToken: string | null = null;
+let inMemoryCsrfToken: string | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function getCsrfHeader(): Record<string, string> {
+  const csrf = inMemoryCsrfToken || readCookie('csrfToken');
+  return csrf ? { 'X-CSRF-Token': csrf } : {};
+}
+
+function applyAccessToken(nextToken: string | null) {
+  inMemoryAccessToken = nextToken;
+  if (nextToken) {
+    axios.defaults.headers.common['Authorization'] = `Bearer ${nextToken}`;
+  } else {
+    delete axios.defaults.headers.common['Authorization'];
+  }
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [institution, setInstitution] = useState<Institution | null>(null);
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('swadhyayi_token'));
+  const [token, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Set Authorization header whenever token changes
-  useEffect(() => {
-    if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      localStorage.setItem('swadhyayi_token', token);
-    } else {
-      delete axios.defaults.headers.common['Authorization'];
-      localStorage.removeItem('swadhyayi_token');
-    }
-  }, [token]);
+  const setToken = useCallback((nextToken: string | null) => {
+    applyAccessToken(nextToken);
+    setTokenState(nextToken);
+  }, []);
 
-  // Silent token refresh interceptor on 401 responses
+  const hydrateMe = useCallback(async () => {
+    const res = await axios.get('/auth/me');
+    if (res.data?.success) {
+      const u = res.data.data.user;
+      setUser({
+        id: u._id || u.id,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        role: u.role,
+        institutionId: u.institutionId,
+        isSubscribed: !!u.isSubscribed,
+        subscriptionPlan: u.subscriptionPlan,
+        rollNumber: u.rollNumber,
+        departmentId: u.departmentId?._id || u.departmentId,
+        batchId: u.batchId?._id || u.batchId,
+        classId: u.classId?._id || u.classId,
+        metrics: u.metrics,
+      });
+      setInstitution(res.data.data.institution);
+    }
+  }, []);
+
+  // Silent token refresh interceptor on 401 responses (uses HttpOnly cookie + CSRF header)
   useEffect(() => {
     let refreshPromise: Promise<string | null> | null = null;
 
@@ -55,7 +91,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const status = error.response?.status;
         const url: string = originalRequest?.url || '';
 
-        // Skip refresh for auth endpoints or already retried requests
         if (
           status === 401 &&
           originalRequest &&
@@ -69,15 +104,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           try {
             if (!refreshPromise) {
-              const storedRefresh = localStorage.getItem('swadhyayi_refresh_token');
               refreshPromise = axios
-                .post('/auth/refresh-token', storedRefresh ? { refreshToken: storedRefresh } : {})
+                .post('/auth/refresh-token', {}, { headers: getCsrfHeader() })
                 .then((res) => {
                   const newAccessToken = res.data?.data?.accessToken;
+                  if (res.data?.data?.csrfToken) {
+                    inMemoryCsrfToken = res.data.data.csrfToken;
+                  }
                   if (newAccessToken) {
                     setToken(newAccessToken);
-                    axios.defaults.headers.common['Authorization'] = `Bearer ${newAccessToken}`;
-                    localStorage.setItem('swadhyayi_token', newAccessToken);
                     return newAccessToken;
                   }
                   return null;
@@ -94,8 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return axios(originalRequest);
             }
           } catch {
-            // Refresh failed — clear session so user can log in again
-            localStorage.removeItem('swadhyayi_refresh_token');
+            inMemoryCsrfToken = null;
             setToken(null);
             setUser(null);
             setInstitution(null);
@@ -109,60 +143,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       axios.interceptors.response.eject(interceptorId);
     };
-  }, []);
+  }, [setToken]);
 
-  // Load current user profile on initial mount
+  // Restore session seamlessly on page reload using HttpOnly refresh cookie + CSRF token
   useEffect(() => {
-    const fetchMe = async () => {
-      if (!token) {
-        setIsLoading(false);
-        return;
-      }
+    let cancelled = false;
+
+    const restoreSession = async () => {
       try {
-        const res = await axios.get('/auth/me');
-        if (res.data.success) {
-          const u = res.data.data.user;
-          setUser({
-            id: u._id || u.id,
-            email: u.email,
-            firstName: u.firstName,
-            lastName: u.lastName,
-            role: u.role,
-            institutionId: u.institutionId,
-            isSubscribed: !!u.isSubscribed,
-            subscriptionPlan: u.subscriptionPlan,
-            rollNumber: u.rollNumber,
-            departmentId: u.departmentId?._id || u.departmentId,
-            batchId: u.batchId?._id || u.batchId,
-            classId: u.classId?._id || u.classId,
-            metrics: u.metrics,
-          });
-          setInstitution(res.data.data.institution);
+        // Attempt silent refresh only if CSRF cookie is present (avoids noisy 401 on first visit)
+        const csrfCookie = readCookie('csrfToken');
+        if (!csrfCookie) {
+          if (!cancelled) setIsLoading(false);
+          return;
         }
-      } catch (err) {
-        console.error('Failed to restore session:', err);
-        setToken(null);
-        setUser(null);
-        setInstitution(null);
+        inMemoryCsrfToken = csrfCookie;
+        const refreshRes = await axios.post('/auth/refresh-token', {}, { headers: getCsrfHeader() });
+        const nextToken = refreshRes.data?.data?.accessToken;
+        if (refreshRes.data?.data?.csrfToken) {
+          inMemoryCsrfToken = refreshRes.data.data.csrfToken;
+        }
+        if (nextToken && !cancelled) {
+          setToken(nextToken);
+          await hydrateMe();
+        }
+      } catch {
+        if (!cancelled) {
+          inMemoryCsrfToken = null;
+          setToken(null);
+          setUser(null);
+          setInstitution(null);
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    fetchMe();
-  }, [token]);
+    restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateMe, setToken]);
 
   const login = async (email: string, password: string): Promise<User | null> => {
     setIsLoading(true);
     try {
       const res = await axios.post('/auth/login', { email, password });
       if (res.data.success) {
-        const { user: userData, tokens } = res.data.data;
-        if (tokens?.refreshToken) {
-          localStorage.setItem('swadhyayi_refresh_token', tokens.refreshToken);
-        }
+        const { user: userData, tokens, csrfToken } = res.data.data;
+        if (csrfToken) inMemoryCsrfToken = csrfToken;
         setToken(tokens.accessToken);
         setUser(userData);
+        try {
+          await hydrateMe();
+        } catch {
+          // Non-fatal; user state already populated from login response
+        }
         return userData;
       }
       return null;
@@ -176,10 +212,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await axios.post('/auth/register-student', data);
       if (res.data.success) {
-        const { user: userData, institution: instData, tokens } = res.data.data;
-        if (tokens?.refreshToken) {
-          localStorage.setItem('swadhyayi_refresh_token', tokens.refreshToken);
-        }
+        const { user: userData, institution: instData, tokens, csrfToken } = res.data.data;
+        if (csrfToken) inMemoryCsrfToken = csrfToken;
         setToken(tokens.accessToken);
         setUser(userData);
         setInstitution(instData);
@@ -196,10 +230,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await axios.post('/auth/register-institution', data);
       if (res.data.success) {
-        const { user: userData, institution: instData, tokens } = res.data.data;
-        if (tokens?.refreshToken) {
-          localStorage.setItem('swadhyayi_refresh_token', tokens.refreshToken);
-        }
+        const { user: userData, institution: instData, tokens, csrfToken } = res.data.data;
+        if (csrfToken) inMemoryCsrfToken = csrfToken;
         setToken(tokens.accessToken);
         setUser(userData);
         setInstitution(instData);
@@ -211,11 +243,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
-      await axios.post('/auth/logout');
+      await axios.post('/auth/logout', {}, { headers: getCsrfHeader() });
     } catch {
       // Ignore logout errors
     } finally {
-      localStorage.removeItem('swadhyayi_refresh_token');
+      inMemoryCsrfToken = null;
       setToken(null);
       setUser(null);
       setInstitution(null);
@@ -231,7 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         institution,
-        token,
+        token: inMemoryAccessToken || token,
         isAuthenticated: !!user,
         isLoading,
         login,
