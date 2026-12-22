@@ -3,19 +3,22 @@ import { Request, Response, NextFunction } from 'express';
 import { AuthService } from './auth.service';
 import { sendSuccess } from '../../core/utils/response';
 
+import { config } from '../../config';
+
+const getCookieBase = (httpOnly: boolean, path: string) => ({
+  httpOnly,
+  secure: config.cookieSameSite === 'none' || process.env.NODE_ENV === 'production',
+  sameSite: config.cookieSameSite,
+  path,
+});
+
 const REFRESH_COOKIE_OPTIONS = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/api/v1/auth',
+  ...getCookieBase(true, '/api/v1/auth'),
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
 });
 
 const CSRF_COOKIE_OPTIONS = () => ({
-  httpOnly: false, // readable by SPA to echo in X-CSRF-Token header (double-submit)
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/',
+  ...getCookieBase(false, '/'), // readable by SPA for double-submit X-CSRF-Token
   maxAge: 7 * 24 * 60 * 60 * 1000,
 });
 
@@ -27,8 +30,8 @@ function setAuthCookies(res: Response, refreshToken: string): string {
 }
 
 function clearAuthCookies(res: Response): void {
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
-  res.clearCookie('csrfToken', { path: '/' });
+  res.clearCookie('refreshToken', getCookieBase(true, '/api/v1/auth'));
+  res.clearCookie('csrfToken', getCookieBase(false, '/'));
 }
 
 function isValidCsrf(req: Request): boolean {

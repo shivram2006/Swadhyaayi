@@ -31,10 +31,20 @@ export const createApp = (): Application => {
   // Security Headers
   app.use(helmet());
 
-  // CORS configuration
+  // CORS configuration (production allows only CLIENT_URL; dev adds local Vite/preview origins)
+  const allowedOrigins =
+    config.env === 'production'
+      ? [config.clientUrl]
+      : [
+          config.clientUrl,
+          'http://localhost:3000',
+          'http://127.0.0.1:3000',
+          'http://localhost:4173',
+          'http://127.0.0.1:4173',
+        ];
   app.use(
     cors({
-      origin: [config.clientUrl, 'http://localhost:3000', 'http://127.0.0.1:3000'],
+      origin: allowedOrigins,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],

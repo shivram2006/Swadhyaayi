@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { createApp } from './app';
 import { config } from './config';
+import { closeRateLimitRedis } from './core/middleware/rateLimiters';
 
 const connectWithRetry = async () => {
   while (true) {
@@ -28,13 +29,14 @@ const startServer = async () => {
     await connectWithRetry();
 
     const app = createApp();
-    const server = app.listen(config.port, () => {
-      console.log(`[SWADHYAYI] 🚀 Server running in ${config.env} mode on http://localhost:${config.port}`);
+    const server = app.listen(config.port, config.host, () => {
+      console.log(`[SWADHYAYI] 🚀 Server running in ${config.env} mode on http://${config.host}:${config.port}`);
     });
 
     const shutdown = async (signal: string) => {
       console.log(`[SWADHYAYI] ${signal} signal received. Closing HTTP server & database connection...`);
       server.close(async () => {
+        await closeRateLimitRedis();
         await mongoose.connection.close();
         console.log('[SWADHYAYI] Server and database connection gracefully closed.');
         process.exit(0);

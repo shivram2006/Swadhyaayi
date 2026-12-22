@@ -1,4 +1,4 @@
-import rateLimit, { RateLimitRequestHandler, Store } from 'express-rate-limit';
+import rateLimit, { RateLimitRequestHandler } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
 import jwt from 'jsonwebtoken';
@@ -11,49 +11,14 @@ import type { Request, Response, NextFunction } from 'express';
  * - RATE_LIMIT_FAIL_CLOSED=true (recommended for multi-replica production): returns
  *   HTTP 503 RATE_LIMIT_UNAVAILABLE when Redis is unreachable so limits are never silently bypassed.
  */
-let redisClient: Redis | null = null;
-let redisAvailable = false;
-let warnedRedisDown = false;
-
-export function initRateLimitRedis(): Redis | null {
-  const redisUrl = process.env.REDIS_URL;
-  if (!redisUrl || process.env.NODE_ENV === 'test') {
-    return null;
-  }
-  if (redisClient) return redisClient;
-
+function redactRedisUrl(rawUrl: string): string {
   try {
-    redisClient = new Redis(redisUrl, {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      lazyConnect: true,
-      retryStrategy: (times) => Math.min(times * 500, 5000),
-    });
-
-    redisClient.on('ready', () => {
-      redisAvailable = true;
-      warnedRedisDown = false;
-    });
-
-    redisClient.on('error', () => {
-      redisAvailable = false;
-      if (!warnedRedisDown) {
-        warnedRedisDown = true;
-        console.warn(
-          `[RATE_LIMIT] Redis unavailable (${redisUrl}). Policy: ${
-            isFailClosed() ? 'FAIL_CLOSED (503)' : 'IN_MEMORY_FALLBACK'
-          }`
-        );
-      }
-    });
-
-    redisClient.connect().catch(() => {
-      redisAvailable = false;
-    });
-    return redisClient;
+    const parsed = new URL(rawUrl);
+    if (parsed.password) parsed.password = '****';
+    if (parsed.username) parsed.username = '****';
+    return parsed.toString();
   } catch {
-    redisAvailable = false;
-    return null;
+    return rawUrl.replace(/\/\/[^@/]*@/, '//****@');
   }
 }
 
@@ -92,19 +57,114 @@ export function rateLimitKeyGenerator(req: Request): string {
   return `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
 }
 
-function buildRedisStore(prefix: string): Store | undefined {
-  const client = initRateLimitRedis();
-  if (!client) return undefined;
+export interface RedisLimiterManager {
+  client: Redis | null;
+  isReady: () => boolean;
+  onReady: (cb: (client: Redis) => void) => void;
+  markUnavailable: () => void;
+  close: () => Promise<void>;
+}
 
-  return new RedisStore({
-    prefix: `rl:${prefix}:`,
-    sendCommand: (...args: string[]) => {
-      if (!redisAvailable) {
-        throw new Error('REDIS_UNAVAILABLE');
+export function createRedisManager(redisUrl: string | undefined): RedisLimiterManager {
+  let client: Redis | null = null;
+  let available = false;
+  let warnedDown = false;
+  const readyCallbacks: Array<(c: Redis) => void> = [];
+
+  const markUnavailable = () => {
+    available = false;
+    if (!warnedDown && redisUrl) {
+      warnedDown = true;
+      console.warn(
+        `[RATE_LIMIT] Redis unavailable (${redactRedisUrl(redisUrl)}). Policy: ${
+          isFailClosed() ? 'FAIL_CLOSED (503)' : 'IN_MEMORY_FALLBACK'
+        }`
+      );
+    }
+  };
+
+  if (redisUrl) {
+    try {
+      client = new Redis(redisUrl, {
+        maxRetriesPerRequest: 1,
+        enableOfflineQueue: false,
+        lazyConnect: true,
+        retryStrategy: (times) => Math.min(times * 500, 5000),
+      });
+
+      client.on('ready', () => {
+        available = true;
+        warnedDown = false;
+        const active = client!;
+        for (const cb of readyCallbacks) {
+          try {
+            cb(active);
+          } catch (err: any) {
+            console.warn('[RATE_LIMIT] Failed to initialize RedisStore:', err?.message || 'unknown error');
+          }
+        }
+      });
+
+      client.on('error', markUnavailable);
+      client.on('close', () => {
+        available = false;
+      });
+      client.on('end', () => {
+        available = false;
+      });
+
+      client.connect().catch(() => {
+        markUnavailable();
+      });
+    } catch {
+      markUnavailable();
+      client = null;
+    }
+  }
+
+  return {
+    client,
+    isReady: () => available && client !== null && client.status === 'ready',
+    onReady: (cb) => {
+      readyCallbacks.push(cb);
+      if (available && client && client.status === 'ready') {
+        cb(client);
       }
-      return (client as any).call(...args);
     },
-  });
+    markUnavailable,
+    close: async () => {
+      available = false;
+      if (client) {
+        try {
+          client.removeAllListeners('error');
+          client.disconnect();
+        } catch {
+          // ignore shutdown errors
+        }
+        client = null;
+      }
+    },
+  };
+}
+
+let defaultManager: RedisLimiterManager | null = null;
+
+export function initRateLimitRedis(): Redis | null {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl || process.env.NODE_ENV === 'test') {
+    return null;
+  }
+  if (!defaultManager) {
+    defaultManager = createRedisManager(redisUrl);
+  }
+  return defaultManager.client;
+}
+
+export async function closeRateLimitRedis(): Promise<void> {
+  if (defaultManager) {
+    await defaultManager.close();
+    defaultManager = null;
+  }
 }
 
 export function createLimiter(options: {
@@ -112,6 +172,7 @@ export function createLimiter(options: {
   windowMs: number;
   max: number;
   message: string;
+  manager?: RedisLimiterManager;
 }): RateLimitRequestHandler {
   const baseConfig = {
     windowMs: options.windowMs,
@@ -131,27 +192,69 @@ export function createLimiter(options: {
   };
 
   const memoryFallbackLimiter = rateLimit(baseConfig);
-  const redisStore = buildRedisStore(options.prefix);
-  const redisLimiter = redisStore ? rateLimit({ ...baseConfig, store: redisStore }) : memoryFallbackLimiter;
+  let redisLimiter: RateLimitRequestHandler | null = null;
+  let storeInitDone = false;
+
+  const manager =
+    options.manager ??
+    (process.env.REDIS_URL && process.env.NODE_ENV !== 'test'
+      ? (initRateLimitRedis(), defaultManager)
+      : null);
+
+  const hasRedisConfigured = Boolean(manager?.client);
+
+  // Build RedisStore & rateLimit instance ONLY after Redis emits 'ready' (fixes BUG-19).
+  // Never build a RedisStore inside a request handler.
+  if (manager && hasRedisConfigured) {
+    manager.onReady((activeClient) => {
+      if (storeInitDone) return;
+      storeInitDone = true;
+      try {
+        const store = new RedisStore({
+          prefix: `rl:${options.prefix}:`,
+          sendCommand: (...args: string[]) => (activeClient as any).call(...args),
+        });
+        redisLimiter = rateLimit({ ...baseConfig, store });
+      } catch {
+        storeInitDone = false;
+        redisLimiter = null;
+        manager.markUnavailable();
+      }
+    });
+  }
+
+  const handleUnavailable = (req: Request, res: Response, next: NextFunction) => {
+    if (isFailClosed()) {
+      return res.status(503).json({
+        success: false,
+        data: null,
+        error: {
+          code: 'RATE_LIMIT_UNAVAILABLE',
+          message: `Rate limiting service (${options.prefix}) is temporarily unavailable.`,
+        },
+      });
+    }
+    return memoryFallbackLimiter(req, res, next);
+  };
 
   return ((req: Request, res: Response, next: NextFunction) => {
     if (isLoadTestBypassActive()) {
       return next();
     }
-    if (redisStore && !redisAvailable) {
-      if (isFailClosed()) {
-        return res.status(503).json({
-          success: false,
-          data: null,
-          error: {
-            code: 'RATE_LIMIT_UNAVAILABLE',
-            message: `Rate limiting service (${options.prefix}) is temporarily unavailable.`,
-          },
-        });
-      }
+    if (!hasRedisConfigured) {
       return memoryFallbackLimiter(req, res, next);
     }
-    return redisLimiter(req, res, next);
+    if (!manager!.isReady() || !redisLimiter) {
+      return handleUnavailable(req, res, next);
+    }
+    // Wrap next to catch Redis command failures mid-request without crashing
+    return redisLimiter(req, res, (err?: any) => {
+      if (err) {
+        manager!.markUnavailable();
+        return handleUnavailable(req, res, next);
+      }
+      return next();
+    });
   }) as RateLimitRequestHandler;
 }
 

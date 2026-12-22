@@ -105,7 +105,7 @@ export const MockInterviewPage: React.FC = () => {
   phaseRef.current = phase;
   isRecordingRef.current = isRecording;
 
-  const apiBase = (axios.defaults.baseURL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
+  const apiBase = (axios.defaults.baseURL || '/api/v1').replace(/\/$/, '');
 
   const clearAutoMicTimer = () => {
     if (autoMicTimerRef.current !== null) {

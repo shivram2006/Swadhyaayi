@@ -17,9 +17,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Configure Axios Defaults
-axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+// Configure Axios Defaults (same-origin /api/v1 proxy avoids cross-host cookie issues)
+axios.defaults.baseURL = import.meta.env.VITE_API_URL || '/api/v1';
 axios.defaults.withCredentials = true;
+
+const SESSION_FLAG_KEY = 'sw_has_session';
 
 // Access token & CSRF token live strictly in memory (never in localStorage)
 let inMemoryAccessToken: string | null = null;
@@ -130,6 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           } catch {
             inMemoryCsrfToken = null;
+            try { localStorage.removeItem(SESSION_FLAG_KEY); } catch {}
             setToken(null);
             setUser(null);
             setInstitution(null);
@@ -151,8 +154,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const restoreSession = async () => {
       try {
-        // Attempt silent refresh only if CSRF cookie is present (avoids noisy 401 on first visit)
-        const csrfCookie = readCookie('csrfToken');
+        // Attempt silent refresh if CSRF cookie exists OR non-sensitive session flag is set
+        let csrfCookie = readCookie('csrfToken');
+        let hasSessionFlag = false;
+        try { hasSessionFlag = localStorage.getItem(SESSION_FLAG_KEY) === '1'; } catch {}
+        if (!csrfCookie && !hasSessionFlag) {
+          if (!cancelled) setIsLoading(false);
+          return;
+        }
+        if (!csrfCookie && hasSessionFlag) {
+          const csrfRes = await axios.get('/auth/csrf-token');
+          csrfCookie = csrfRes.data?.data?.csrfToken || readCookie('csrfToken');
+        }
         if (!csrfCookie) {
           if (!cancelled) setIsLoading(false);
           return;
@@ -170,6 +183,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {
         if (!cancelled) {
           inMemoryCsrfToken = null;
+          try { localStorage.removeItem(SESSION_FLAG_KEY); } catch {}
           setToken(null);
           setUser(null);
           setInstitution(null);
@@ -192,6 +206,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.data.success) {
         const { user: userData, tokens, csrfToken } = res.data.data;
         if (csrfToken) inMemoryCsrfToken = csrfToken;
+        try { localStorage.setItem(SESSION_FLAG_KEY, '1'); } catch {}
         setToken(tokens.accessToken);
         setUser(userData);
         try {
@@ -214,6 +229,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.data.success) {
         const { user: userData, institution: instData, tokens, csrfToken } = res.data.data;
         if (csrfToken) inMemoryCsrfToken = csrfToken;
+        try { localStorage.setItem(SESSION_FLAG_KEY, '1'); } catch {}
         setToken(tokens.accessToken);
         setUser(userData);
         setInstitution(instData);
@@ -232,6 +248,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.data.success) {
         const { user: userData, institution: instData, tokens, csrfToken } = res.data.data;
         if (csrfToken) inMemoryCsrfToken = csrfToken;
+        try { localStorage.setItem(SESSION_FLAG_KEY, '1'); } catch {}
         setToken(tokens.accessToken);
         setUser(userData);
         setInstitution(instData);
@@ -248,6 +265,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ignore logout errors
     } finally {
       inMemoryCsrfToken = null;
+      try { localStorage.removeItem(SESSION_FLAG_KEY); } catch {}
       setToken(null);
       setUser(null);
       setInstitution(null);
