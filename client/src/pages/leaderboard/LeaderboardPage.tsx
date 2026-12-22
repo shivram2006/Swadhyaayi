@@ -265,7 +265,7 @@ export const LeaderboardPage: React.FC = () => {
         {/* Search Bar */}
         <form onSubmit={handleSearchSubmit} className="relative min-w-[240px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input
+          <input id="leaderboardpage-input-1" name="leaderboardpage-input-1"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

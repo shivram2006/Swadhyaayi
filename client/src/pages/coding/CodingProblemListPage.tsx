@@ -187,7 +187,7 @@ export const CodingProblemListPage: React.FC = () => {
           </form>
 
           {/* Company Filter */}
-          <select
+          <select id="codingproblemlistpage-select-1" name="codingproblemlistpage-select-1"
             className="bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 px-3 py-2"
             value={selectedCompany}
             onChange={(e) => setSelectedCompany(e.target.value)}
@@ -198,7 +198,7 @@ export const CodingProblemListPage: React.FC = () => {
           </select>
 
           {/* Difficulty Filter */}
-          <select
+          <select id="codingproblemlistpage-select-2" name="codingproblemlistpage-select-2"
             className="bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 px-3 py-2"
             value={selectedDifficulty}
             onChange={(e) => setSelectedDifficulty(e.target.value)}
@@ -334,7 +334,7 @@ export const CodingProblemListPage: React.FC = () => {
               {/* Per page selector */}
               <div className="flex items-center gap-1.5 border-l border-slate-800 pl-3">
                 <span className="text-slate-500">Per page:</span>
-                <select
+                <select id="codingproblemlistpage-select-3" name="codingproblemlistpage-select-3"
                   value={pageSize}
                   onChange={(e) => {
                     const newLimit = parseInt(e.target.value, 10);

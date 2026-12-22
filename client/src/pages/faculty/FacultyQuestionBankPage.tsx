@@ -342,7 +342,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
             <form onSubmit={handleSearchSubmit} className="flex flex-col md:flex-row gap-3 items-center justify-between">
               <div className="relative w-full md:w-80">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
+                <input id="facultyquestionbankpage-input-1" name="facultyquestionbankpage-input-1"
                   type="text"
                   placeholder="Search coding problem title..."
                   value={codingSearch}
@@ -352,7 +352,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-3 w-full md:w-auto">
-                <select
+                <select id="facultyquestionbankpage-select-2" name="facultyquestionbankpage-select-2"
                   value={codingDifficulty}
                   onChange={(e) => {
                     setCodingDifficulty(e.target.value);
@@ -502,7 +502,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Category:</span>
-                <select
+                <select id="facultyquestionbankpage-select-3" name="facultyquestionbankpage-select-3"
                   value={aptitudeCategory}
                   onChange={(e) => setAptitudeCategory(e.target.value)}
                   className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-purple-500"
@@ -516,7 +516,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Difficulty:</span>
-                <select
+                <select id="facultyquestionbankpage-select-4" name="facultyquestionbankpage-select-4"
                   value={aptitudeDifficulty}
                   onChange={(e) => setAptitudeDifficulty(e.target.value)}
                   className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-purple-500"
@@ -634,7 +634,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                 Problem Title *
               </label>
-              <input
+              <input id="facultyquestionbankpage-input-5" name="facultyquestionbankpage-input-5"
                 type="text"
                 placeholder="e.g. Subarray Sum Equals Target"
                 value={newTitle}
@@ -648,7 +648,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Difficulty
                 </label>
-                <select
+                <select id="facultyquestionbankpage-select-6" name="facultyquestionbankpage-select-6"
                   value={newDifficulty}
                   onChange={(e: any) => setNewDifficulty(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
@@ -663,7 +663,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Associated Company
                 </label>
-                <input
+                <input id="facultyquestionbankpage-input-7" name="facultyquestionbankpage-input-7"
                   type="text"
                   placeholder="e.g. Google, Microsoft"
                   value={newCompany}
@@ -676,7 +676,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Algorithmic Patterns
                 </label>
-                <input
+                <input id="facultyquestionbankpage-input-8" name="facultyquestionbankpage-input-8"
                   type="text"
                   placeholder="e.g. Dynamic Programming, Two Pointers"
                   value={newPatterns}
@@ -690,7 +690,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                 Problem Description & Statement *
               </label>
-              <textarea
+              <textarea id="facultyquestionbankpage-textarea-9" name="facultyquestionbankpage-textarea-9"
                 rows={6}
                 placeholder="Detailed statement, input/output formats, constraints (e.g. 1 <= N <= 10^5)..."
                 value={newDescription}
@@ -704,7 +704,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Sample Test Input
                 </label>
-                <textarea
+                <textarea id="facultyquestionbankpage-textarea-10" name="facultyquestionbankpage-textarea-10"
                   rows={3}
                   placeholder="Sample stdin input"
                   value={newSampleInput}
@@ -717,7 +717,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Sample Expected Output
                 </label>
-                <textarea
+                <textarea id="facultyquestionbankpage-textarea-11" name="facultyquestionbankpage-textarea-11"
                   rows={3}
                   placeholder="Sample stdout expected output"
                   value={newSampleOutput}

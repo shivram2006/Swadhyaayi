@@ -267,7 +267,7 @@ export const InstitutionAdminDashboard: React.FC = () => {
           </CardHeader>
 
           <form onSubmit={handleCreateClass} className="space-y-3 mb-5 p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-            <select
+            <select id="institutionadmindashboard-select-1" name="institutionadmindashboard-select-1"
               className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2 px-3"
               value={classForm.departmentId}
               onChange={(e) => setClassForm({ ...classForm, departmentId: e.target.value })}
@@ -281,7 +281,7 @@ export const InstitutionAdminDashboard: React.FC = () => {
               ))}
             </select>
 
-            <select
+            <select id="institutionadmindashboard-select-2" name="institutionadmindashboard-select-2"
               className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2 px-3"
               value={classForm.batchId}
               onChange={(e) => setClassForm({ ...classForm, batchId: e.target.value })}

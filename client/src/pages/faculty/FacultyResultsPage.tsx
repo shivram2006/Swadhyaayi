@@ -441,7 +441,7 @@ export const FacultyResultsPage: React.FC = () => {
                     </div>
                     <div className="relative w-full sm:w-64">
                       <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[#85858b]" strokeWidth={1.5} />
-                      <input
+                      <input id="facultyresultspage-input-1" name="facultyresultspage-input-1"
                         type="text"
                         placeholder="Search student or roll no"
                         value={search}

@@ -722,7 +722,7 @@ export const AssessmentArenaPage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Code2 className="w-4 h-4 text-brand-400" />
                       <span className="text-xs font-semibold text-slate-300">Language:</span>
-                      <select
+                      <select id="assessmentarenapage-select-1" name="assessmentarenapage-select-1"
                         value={selectedLanguage}
                         onChange={(e) => handleLanguageChange(e.target.value)}
                         className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white font-mono focus:outline-none focus:border-brand-500 cursor-pointer"
@@ -781,7 +781,7 @@ export const AssessmentArenaPage: React.FC = () => {
                       <span className="text-slate-500">Ctrl + S or "Save Draft" to persist</span>
                     </div>
 
-                    <textarea
+                    <textarea id="assessmentarenapage-textarea-2" name="assessmentarenapage-textarea-2"
                       rows={14}
                       value={currentCode}
                       onChange={(e) => handleCodeChange(e.target.value)}
@@ -893,7 +893,7 @@ export const AssessmentArenaPage: React.FC = () => {
                           <span className="text-[11px] text-slate-400 block">
                             Enter custom testcase input (matching sample format, e.g. [2, 5, 5]) to run against your solution:
                           </span>
-                          <textarea
+                          <textarea id="assessmentarenapage-textarea-3" name="assessmentarenapage-textarea-3"
                             rows={3}
                             value={customInput}
                             onChange={(e) => setCustomInput(e.target.value)}

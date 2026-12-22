@@ -131,7 +131,7 @@ export const RegisterStudentPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">College / University</label>
-              <select
+              <select id="registerstudentpage-select-1" name="registerstudentpage-select-1"
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-3"
                 value={formData.institutionId}
                 onChange={(e) => setFormData({ ...formData, institutionId: e.target.value })}
@@ -157,7 +157,7 @@ export const RegisterStudentPage: React.FC = () => {
               />
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Semester</label>
-                <input
+                <input id="registerstudentpage-input-2" name="registerstudentpage-input-2"
                   type="number"
                   min={1}
                   max={12}

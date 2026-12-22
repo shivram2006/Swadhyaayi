@@ -512,7 +512,7 @@ export const CodingWorkspacePage: React.FC = () => {
           <div className="flex items-center justify-between px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs">
             <div className="flex items-center gap-2">
               <span className="text-slate-400 uppercase tracking-wider font-semibold">Language:</span>
-              <select
+              <select id="codingworkspacepage-select-1" name="codingworkspacepage-select-1"
                 className="bg-slate-950 border border-slate-800 rounded-lg text-xs text-brand-300 font-mono px-2.5 py-1"
                 value={selectedLanguage}
                 onChange={(e) => handleLanguageChange(e.target.value)}
@@ -534,7 +534,7 @@ export const CodingWorkspacePage: React.FC = () => {
 
           {/* Interactive Code Editor (Full High-Performance Textarea) */}
           <div className="flex-1 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col min-h-[300px]">
-            <textarea
+            <textarea id="codingworkspacepage-textarea-2" name="codingworkspacepage-textarea-2"
               className="flex-1 w-full bg-slate-950 text-slate-100 font-mono text-xs p-4 leading-5 resize-none focus:outline-none scrollbar-thin selection:bg-brand-500 selection:text-white"
               value={code}
               onChange={(e) => {
@@ -619,7 +619,7 @@ export const CodingWorkspacePage: React.FC = () => {
                   <span className="text-slate-400 text-[11px] mb-1.5">
                     Custom testcase input (matching sample format, e.g. [2, 5, 5])
                   </span>
-                  <textarea
+                  <textarea id="codingworkspacepage-textarea-3" name="codingworkspacepage-textarea-3"
                     rows={4}
                     className="w-full flex-1 bg-slate-950 border border-slate-800 rounded p-2 text-slate-200 focus:outline-none font-mono text-xs"
                     placeholder="Enter custom testcase input (e.g. [2, 5, 5])..."

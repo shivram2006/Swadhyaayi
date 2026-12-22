@@ -211,7 +211,7 @@ export const ApplicationTrackerPage: React.FC = () => {
 
                         {/* Move Stage Selector */}
                         <div className="pt-2 border-t border-slate-850 flex items-center justify-between gap-1">
-                          <select
+                          <select id="applicationtrackerpage-select-1" name="applicationtrackerpage-select-1"
                             value={app.stage}
                             onChange={(e) => handleStageChange(app._id, e.target.value as ApplicationStage)}
                             className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[10px] text-slate-300 focus:outline-none focus:border-brand-500 font-mono"

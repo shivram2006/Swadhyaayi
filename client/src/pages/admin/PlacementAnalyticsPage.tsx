@@ -283,7 +283,7 @@ export const PlacementAnalyticsPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="font-semibold text-slate-300">Job Description</label>
-                <textarea
+                <textarea id="placementanalyticspage-textarea-1" name="placementanalyticspage-textarea-1"
                   rows={3}
                   value={newDrive.description}
                   onChange={(e) => setNewDrive({ ...newDrive, description: e.target.value })}

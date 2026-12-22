@@ -165,7 +165,7 @@ export const StudentProfilePage: React.FC = () => {
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                       Target Career Domain
                     </label>
-                    <select
+                    <select id="studentprofilepage-select-1" name="studentprofilepage-select-1"
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 p-2.5"
                       value={targetDomain}
                       onChange={(e) => setTargetDomain(e.target.value)}

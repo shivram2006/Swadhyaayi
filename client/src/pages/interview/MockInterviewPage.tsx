@@ -568,7 +568,7 @@ export const MockInterviewPage: React.FC = () => {
                   {isRecording ? 'Stop Mic' : 'Speak Answer'}
                 </Button>
               </div>
-              <textarea
+              <textarea id="mockinterviewpage-textarea-1" name="mockinterviewpage-textarea-1"
                 rows={4}
                 value={answerText}
                 onChange={(e) => setAnswerText(e.target.value)}

@@ -256,7 +256,7 @@ export const FacultySectionsPage: React.FC = () => {
         <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
           <div className="relative w-full md:w-80">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input
+            <input id="facultysectionspage-input-1" name="facultysectionspage-input-1"
               type="text"
               placeholder="Search section or department..."
               value={search}
@@ -271,7 +271,7 @@ export const FacultySectionsPage: React.FC = () => {
               <span className="text-xs text-slate-400 font-medium">Filter by:</span>
             </div>
 
-            <select
+            <select id="facultysectionspage-select-2" name="facultysectionspage-select-2"
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
               className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-cyan-500"
@@ -284,7 +284,7 @@ export const FacultySectionsPage: React.FC = () => {
               ))}
             </select>
 
-            <select
+            <select id="facultysectionspage-select-3" name="facultysectionspage-select-3"
               value={selectedBatch}
               onChange={(e) => setSelectedBatch(e.target.value)}
               className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-cyan-500"
@@ -546,7 +546,7 @@ export const FacultySectionsPage: React.FC = () => {
             <div className="p-4 border-b border-slate-800/80 bg-slate-900">
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
+                <input id="facultysectionspage-input-4" name="facultysectionspage-input-4"
                   type="text"
                   placeholder="Filter student by name, roll number or email..."
                   value={rosterSearch}

@@ -285,7 +285,7 @@ export const ResumeAtsCheckerModal: React.FC<ResumeAtsCheckerModalProps> = ({
 
                 {activeTab === 'upload' ? (
                   <div>
-                    <input
+                    <input id="resumeatscheckermodal-input-1" name="resumeatscheckermodal-input-1"
                       type="file"
                       ref={fileInputRef}
                       onChange={handleFileChange}
@@ -346,7 +346,7 @@ export const ResumeAtsCheckerModal: React.FC<ResumeAtsCheckerModalProps> = ({
                   </div>
                 ) : (
                   <div>
-                    <textarea
+                    <textarea id="resumeatscheckermodal-textarea-2" name="resumeatscheckermodal-textarea-2"
                       value={rawText}
                       onChange={(e) => setRawText(e.target.value)}
                       rows={7}
@@ -384,7 +384,7 @@ export const ResumeAtsCheckerModal: React.FC<ResumeAtsCheckerModalProps> = ({
                     <p className="text-[11px] text-slate-400 mb-2">
                       Paste the exact job posting (e.g. from LinkedIn, Google, Amazon) to benchmark custom keyword density:
                     </p>
-                    <textarea
+                    <textarea id="resumeatscheckermodal-textarea-3" name="resumeatscheckermodal-textarea-3"
                       value={customJd}
                       onChange={(e) => setCustomJd(e.target.value)}
                       rows={4}

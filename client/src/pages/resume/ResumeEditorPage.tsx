@@ -235,7 +235,7 @@ export const ResumeEditorPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <input
+            <input id="resumeeditorpage-input-1" name="resumeeditorpage-input-1"
               type="text"
               value={resume.title || ''}
               onChange={(e) => updateResumeField((prev) => ({ ...prev, title: e.target.value }))}
@@ -243,7 +243,7 @@ export const ResumeEditorPage: React.FC = () => {
             />
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs text-slate-400">Target Role:</span>
-              <select
+              <select id="resumeeditorpage-select-2" name="resumeeditorpage-select-2"
                 value={resume.targetRole || 'sde'}
                 onChange={(e) => {
                   const role = e.target.value as TargetRole;
@@ -448,7 +448,7 @@ export const ResumeEditorPage: React.FC = () => {
                   {(resume.summary || '').length} / 400 chars
                 </span>
               </div>
-              <textarea
+              <textarea id="resumeeditorpage-textarea-3" name="resumeeditorpage-textarea-3"
                 rows={5}
                 value={resume.summary || ''}
                 onChange={(e) => updateResumeField((prev) => ({ ...prev, summary: e.target.value }))}
@@ -585,7 +585,7 @@ export const ResumeEditorPage: React.FC = () => {
 
               {/* Add Skill Bar */}
               <div className="flex flex-col sm:flex-row items-center gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800">
-                <select
+                <select id="resumeeditorpage-select-4" name="resumeeditorpage-select-4"
                   value={newSkill.category}
                   onChange={(e) => setNewSkill({ ...newSkill, category: e.target.value as any })}
                   className="bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-brand-500"
@@ -597,7 +597,7 @@ export const ResumeEditorPage: React.FC = () => {
                   <option value="coreFundamentals">Core CS Fundamentals</option>
                 </select>
 
-                <input
+                <input id="resumeeditorpage-input-5" name="resumeeditorpage-input-5"
                   type="text"
                   value={newSkill.value}
                   onChange={(e) => setNewSkill({ ...newSkill, value: e.target.value })}
@@ -765,7 +765,7 @@ export const ResumeEditorPage: React.FC = () => {
 
                     {exp.bullets.map((b, bIdx) => (
                       <div key={bIdx} className="flex items-start gap-2">
-                        <textarea
+                        <textarea id="resumeeditorpage-textarea-6" name="resumeeditorpage-textarea-6"
                           rows={2}
                           value={b}
                           onChange={(e) => {
@@ -905,7 +905,7 @@ export const ResumeEditorPage: React.FC = () => {
 
                     {proj.bullets.map((b, bIdx) => (
                       <div key={bIdx} className="flex items-start gap-2">
-                        <textarea
+                        <textarea id="resumeeditorpage-textarea-7" name="resumeeditorpage-textarea-7"
                           rows={2}
                           value={b}
                           onChange={(e) => {
@@ -963,7 +963,7 @@ export const ResumeEditorPage: React.FC = () => {
 
               {(resume.achievements || []).map((ach, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <input
+                  <input id="resumeeditorpage-input-8" name="resumeeditorpage-input-8"
                     type="text"
                     value={ach}
                     onChange={(e) => {
@@ -1124,7 +1124,7 @@ export const ResumeEditorPage: React.FC = () => {
                   <Layers className="w-3.5 h-3.5 text-brand-400" />
                   Target Specific Job Description
                 </span>
-                <textarea
+                <textarea id="resumeeditorpage-textarea-9" name="resumeeditorpage-textarea-9"
                   rows={3}
                   value={customJD}
                   onChange={(e) => setCustomJD(e.target.value)}

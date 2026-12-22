@@ -199,7 +199,7 @@ export const JobDiscoveryPage: React.FC = () => {
         <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
             <Search className="w-4 h-4 absolute left-3 top-3 text-[#85858b]" strokeWidth={1.5} />
-            <input
+            <input id="jobdiscoverypage-input-1" name="jobdiscoverypage-input-1"
               type="text"
               value={jobTab === 'EXTERNAL' ? externalQuery : search}
               onChange={(e) => (jobTab === 'EXTERNAL' ? setExternalQuery(e.target.value) : setSearch(e.target.value))}
@@ -288,7 +288,7 @@ export const JobDiscoveryPage: React.FC = () => {
 
           {/* Only Eligible Switch */}
           <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
+            <input id="jobdiscoverypage-input-2" name="jobdiscoverypage-input-2"
               type="checkbox"
               checked={onlyEligible}
               onChange={(e) => setOnlyEligible(e.target.checked)}

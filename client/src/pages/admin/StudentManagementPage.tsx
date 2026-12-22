@@ -318,7 +318,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
             <Button type="submit" variant="secondary" size="md">Search</Button>
           </form>
 
-          <select
+          <select id="studentmanagementpage-select-1" name="studentmanagementpage-select-1"
             className="bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 px-3 py-2"
             value={selectedDept}
             onChange={(e) => setSelectedDept(e.target.value)}
@@ -329,7 +329,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
             ))}
           </select>
 
-          <select
+          <select id="studentmanagementpage-select-2" name="studentmanagementpage-select-2"
             className="bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 px-3 py-2"
             value={selectedBatch}
             onChange={(e) => setSelectedBatch(e.target.value)}
@@ -480,7 +480,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Department</label>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Semester</label>
-                  <input
+                  <input id="studentmanagementpage-input-3" name="studentmanagementpage-input-3"
                     type="number"
                     min={1}
                     max={12}
@@ -502,7 +502,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Department (Opt)</label>
-                  <select
+                  <select id="studentmanagementpage-select-4" name="studentmanagementpage-select-4"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-2"
                     value={studentForm.departmentId}
                     onChange={(e) => setStudentForm({ ...studentForm, departmentId: e.target.value })}
@@ -518,7 +518,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Batch</label>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Batch (Opt)</label>
-                  <select
+                  <select id="studentmanagementpage-select-5" name="studentmanagementpage-select-5"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-2"
                     value={studentForm.batchId}
                     onChange={(e) => setStudentForm({ ...studentForm, batchId: e.target.value })}
@@ -534,7 +534,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Section</label>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Class (Opt)</label>
-                  <select
+                  <select id="studentmanagementpage-select-6" name="studentmanagementpage-select-6"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-2"
                     value={studentForm.classId}
                     onChange={(e) => setStudentForm({ ...studentForm, classId: e.target.value })}
@@ -581,7 +581,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">
                   Paste CSV Data (Header: firstName,lastName,email,rollNumber,departmentCode,batchName,section)
                 </label>
-                <textarea
+                <textarea id="studentmanagementpage-textarea-7" name="studentmanagementpage-textarea-7"
                   rows={8}
                   className="w-full bg-slate-950 font-mono text-xs border border-slate-800 rounded-lg p-3 text-slate-200 focus:outline-none focus:border-brand-500"
                   placeholder={`firstName,lastName,email,rollNumber,departmentCode,batchName,section\nAarav,Patel,aarav@nit.ac.in,U23CS101,CSE,Batch 2023-2027,A`}
@@ -640,7 +640,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
             <form onSubmit={handleTransferSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Target Class Section</label>
-                <select
+                <select id="studentmanagementpage-select-8" name="studentmanagementpage-select-8"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-3"
                   value={transferClassId}
                   onChange={(e) => setTransferClassId(e.target.value)}
@@ -692,7 +692,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
             <form onSubmit={handleSaveFacultyCohorts} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Select Faculty</label>
-                <select
+                <select id="studentmanagementpage-select-9" name="studentmanagementpage-select-9"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-3"
                   value={selectedFacultyId}
                   onChange={(e) => handleSelectFacultyForCohorts(e.target.value)}
@@ -721,7 +721,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                 </div>
                 {cohortRows.map((row, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                    <input
+                    <input id="studentmanagementpage-input-10" name="studentmanagementpage-input-10"
                       type="text"
                       placeholder="Course (e.g. B.Tech CSE)"
                       className="col-span-5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2 px-2.5"
@@ -733,7 +733,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                       }}
                       required
                     />
-                    <input
+                    <input id="studentmanagementpage-input-11" name="studentmanagementpage-input-11"
                       type="number"
                       min={1}
                       max={12}
@@ -747,7 +747,7 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                       }}
                       required
                     />
-                    <input
+                    <input id="studentmanagementpage-input-12" name="studentmanagementpage-input-12"
                       type="text"
                       placeholder="Sec (A)"
                       className="col-span-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2 px-2.5"
