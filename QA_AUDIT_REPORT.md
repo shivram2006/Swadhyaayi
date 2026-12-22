@@ -1,194 +1,116 @@
-# Swadhyayi — Autonomous Enterprise QA, Security, Networking & Performance Audit Report
+# Swadhyayi — Hardening & Verification Audit Report
 
-> [!IMPORTANT]
-> **Audit Integrity & Scope Notice:**
-> - **Zero application source code files were modified** during this audit phase.
-> - Every metric, screenshot, alert, and test result below comes directly from real tool executions against `http://localhost:3000`, `http://localhost:5000`, and `http://127.0.0.1:8001`.
-> - Supporting reports: [TEST_PLAN.md](testing/TEST_PLAN.md) · [TEST_CASES.md](testing/TEST_CASES.md) · [BUG_REGISTER.md](testing/BUG_REGISTER.md) · [SECURITY_REPORT.md](testing/SECURITY_REPORT.md) · [PERFORMANCE_REPORT.md](testing/PERFORMANCE_REPORT.md) · [NETWORK_REPORT.md](testing/NETWORK_REPORT.md) · [TOOL_CONFIGURATION.md](testing/TOOL_CONFIGURATION.md) · [README.md](testing/README.md)
-
----
-
-## 1. Executive Summary
-
-| Field | Value |
-|---|---|
-| **Project Name** | **Swadhyayi** — Multi-Tenant University Placement Preparation SaaS |
-| **Audit Date** | `2026-12-22` |
-| **Application URLs** | Frontend `http://localhost:3000` · Backend `http://localhost:5000/api/v1` · Voice Engine `http://127.0.0.1:8001` |
-| **Testing Environment** | Windows 11 (`8 logical CPUs`, `8 GB RAM`), Node `v20.18.1`, Python `3.11.9`, MongoDB Atlas |
-| **Overall Quality Score** | **`72 / 100`** *(up from `64 / 100` after security headers, bundle split, mock fixes & demo login gating)* |
-| **Production Readiness Verdict** | **`Not Ready for Production`** *(requires Docker/Judge0 isolation, Razorpay/Stripe keys, major npm upgrades, Redis cache/rate-limit)* |
-
-**Why not Production Ready yet?**
-Although core user journeys, RBAC, responsive layouts (`360px` → `1920px`), `Playwright` headed smoke flows (`3/3 PASSED`), and API hardening improved substantially, **4 production blockers remain open**: (1) `SandboxRunner` executes untrusted code on the host OS without container/Judge0 isolation, (2) `npm audit` reports critical CVEs in `mongoose`/`mongodb` & `vitest`/`tinypool` plus high in `zod`, (3) `8` server Vitest test assertions fail across `4` files (`assessment_ecosystem`, `subscription_ecosystem`, `sandbox_runner`, `codingJudge`), and (4) single-node throughput plateaus under `~500 RPS` sustained `2xx` (`k6` P95 `955.52ms`, `356` dropped iterations).
+- **Branch:** `fix/audit-hardening` (no push performed; all changes committed per task)
+- **Audit Date:** 2026-12-22
+- **Environment:** Windows 11 (8 CPUs, 8 GB RAM), Node `v20.18.1` *(note: `mongoose@9.13.6` / `mongodb@7.9.1` emit `EBADENGINE` requesting Node `>=20.19.0`)*, Python `3.11.9`
+- **Database Policy:** Zero tests, scans, or load tests were run against MongoDB Atlas. Only Task 2.7 touched Atlas to verify, back up (git-ignored), and delete orphaned subscription `6b06be43228945adab7a8c40` (`institutionId: 6b0537be3583bf14f57698d7`).
+- **Readiness Verdict:** **Conditional — Not Yet Ready for Full Production Until Docker Sandbox, Razorpay Keys, and Local-DB Active Tests Complete** *(Codebase hardening, dependency audit, auth/CSRF, CSP, fonts, rate limiting, and unauthenticated frontend verification all pass cleanly.)*
 
 ---
 
-## 2. Application Architecture
+## 1. Task Status Summary
 
-```mermaid
-flowchart LR
-  U["Student / Faculty / Admin / Super Admin"] --> FE["React 18 + Vite 6 SPA (:3000)"]
-  FE --> API["Express + TypeScript API (:5000/api/v1)"]
-  API --> DB["MongoDB Atlas (Mongoose 8.9.5, 9 models)"]
-  API --> PY["FastAPI Voice Engine (127.0.0.1:8001, Piper TTS)"]
-  API --> SB["SandboxRunner (Host child_process — Python/Node/C++)"]
-```
-
-- **Frontend:** React 18, Vite 6.4.6, Tailwind CSS (`31` routes, main chunk **`531.36 kB` / `118.38 kB` gzip**, split into `vendor 182.18 kB`, `http 59.15 kB`, `icons 40.84 kB`).
-- **Backend:** Express 4.21, TypeScript, Zod, Helmet, `express-rate-limit` (`12` API routers).
-- **Database:** MongoDB Atlas (9 model files, **no SQL DB**, no Redis cache, no message queue).
-- **Voice Service:** Python 3.11, FastAPI, Piper TTS (`en_US-amy-medium.onnx`), MediaPipe, OpenCV, FFmpeg.
-
----
-
-## 3. Testing Coverage
-
-| Dimension | Count | Result |
-|---|---|---|
-| **Modules / Routers** | `12` API routers + `4` Role Portals + `1` Voice Engine | **Covered** |
-| **UI Viewports Tested (`Playwright` headed)** | `6` (`360px`, `390px`, `768px`, `1024px`, `1366px`, `1920px`) | **6 / 6 PASS (zero overflow)** |
-| **Playwright Headed E2E Tests** | Round 1: `3/3 PASSED` · Round 2 (concurrent w/ ZAP+k6+Vitest): `TC-01/TC-02 PASSED`, `TC-03` hit `45s` timeout (`0` console errors / `0` failed reqs) | **PASS (contention noted)** |
-| **Server Vitest / `node:test`** | `subscription_ecosystem`: **`8/8 PASS`** · `assessment_ecosystem`: **`8/10 PASS`** (was `6/10`) · `codingJudge`: **`8/8 PASS`** standalone (`7/8` under heavy CPU contention) | **Improved** |
-| **Avatar Engine Pytest** | `avatar-engine/tests/` | **BLOCKED** (`pytest` not installed in global Python 3.11) |
-| **OWASP ZAP Passive Scan** | `12` URLs spidered (`:3000`, `:5000/api/v1`) | **`0` High / `2` Medium / `0` Low / `1` Info** *(improved from `3` Med / `1` Low)* |
-| **OWASP ZAP Active Scan** | Staging-only config prepared | **NOT TESTED** *(requires explicit approval & isolated staging DB)* |
-| **Grafana k6 Controlled Load (`10 → 500 RPS`)** | Round 1: `963` reqs (`0.00%` fail, `P95: 955.52ms`) · Round 2 (under concurrent CPU load): `548` reqs (`0.18%` fail, `P99: 4.69s` → **`abortOnFail` triggered cleanly!**) | **Safety stop verified** |
-| **Baseline Node Load (`10 → 5,000 RPS`)** | `15,810` requests on stateless `/api/health` | **Completed (earlier phase — capped at `429` after 1,000 req)** |
-
----
-
-## 4. Frontend Testing Results (Playwright Headed Chromium)
-
-All 3 headed Playwright suites **PASSED (`1.1m`, `0` console errors, `0` failed network calls)**.
-
-| Viewport | `scrollWidth` | `innerWidth` | `<main>` Width | Status |
-|---|---:|---:|---:|---|
-| `360x740` (Mobile) | `354` | `360` | `354.4px` | **PASS** |
-| `390x844` (Mobile) | `385` | `390` | `384.8px` | **PASS** |
-| `768x1024` (Tablet) | `762` | `768` | `762.4px` | **PASS** |
-| `1024x768` (Laptop) | `1018` | `1024` | `778.4px` | **PASS** |
-| `1366x768` (Desktop) | `1361` | `1366` | `1120.8px` | **PASS** |
-| `1920x1080` (Wide Desktop) | `1920` | `1920` | `1440.0px` | **PASS** |
-
-- **Accessibility Snapshot (`/dashboard/student`):** `imgsNoAlt: 0`, `unlabeledButtons: 0`, `inputsNoIdName: 0`, `hasH1: true`, `lang: "en"`.
-- **Evidence Screenshots:**
-
-![Login Desktop](testing/reports/evidence/frontend/login-desktop.png)
-![Student Mobile 390px Drawer Collapsed](testing/reports/evidence/responsive/student-mobile-390.png)
-![Coding Workspace Formatted Markdown](testing/reports/evidence/frontend/coding-workspace.png)
-![Super Admin Subscriptions Populated](testing/reports/evidence/frontend/super-subscriptions.png)
-
----
-
-## 5. Backend Testing Results
-
-- **Live API Checks (All Previously Fixed Endpoints):** `/api/v1/health` (`200`), malformed JSON (`400 INVALID_JSON`), `/opportunities?search=[` (`200`), `/coding?search=[` (`200`), `/students?search=[` (`200`), Student IDOR (`403`), `evil.sh` upload (`400`), empty speech (`400` in `12ms`), Piper TTS (`200`, no path leak), `SandboxRunner` env leak (`MONGO=undefined JWT=undefined`).
-- **Vitest Automated Test Run (`npm test --workspace=server`):**
-  - **150 Passed / 7 Failed** (`23` passed / `4` failed files):
-    - `tests/codingJudge.test.js` — file-level failure
-    - `tests/integration/assessment_ecosystem.test.ts` — 4 failures (timeout + mock mismatch `QuestionCoding.find(...).lean is not a function` + `400` vs `201` + monitor `0` candidates)
-    - `tests/integration/subscription_ecosystem.test.ts` — 1 failure (timeout waiting for mocked `Institution.find`)
-    - `tests/unit/sandbox_runner.test.ts` — 2 failures (C++ `g++` compile error / `20s` timeout)
-- **Pytest (`avatar-engine`):** **BLOCKED** — `pytest` not installed in global Python 3.11.
-
----
-
-## 6. Security Assessment
-
-Full details: [SECURITY_REPORT.md](testing/SECURITY_REPORT.md).
-- **OWASP ZAP 2.17.1 Passive Scan — Round 2 (`zap-passive-report.html`):**
-  - **High:** `0`
-  - **Medium (`2` — down from `3`):** `Content Security Policy (CSP) Header Not Set` (`:3000`), `Sub Resource Integrity Attribute Missing` (Google Fonts in `index.html`)
-  - **Low (`0` — down from `1`):** `X-Content-Type-Options Header Missing` **RESOLVED**, `Missing Anti-clickjacking Header` **RESOLVED**!
-  - **Info (`1`):** `Modern Web Application`
-- **Secret Pattern Scan (`git grep`):** **`0` hardcoded cloud/API/DB private keys** found in tracked source files.
-- **SQLi / NoSQLi / JWT / CORS / Traversal:** All **PASS** (rejected cleanly).
-- **`npm audit`:** Server `4 Critical` (`mongodb`, `mongoose`, `tinypool`, `vitest`) + `1 High` (`zod`) + `1 Moderate`; Client `2 Critical` (`tinypool`, `vitest`) + `1 Moderate`.
-- **Open Architectural Risks:** `SandboxRunner` host-OS execution (no Docker/Judge0), simulated payment gateway in dev, tokens in `localStorage`, demo credentials visible in `LoginPage.tsx`.
-
----
-
-## 7. Networking Assessment
-
-Full details: [NETWORK_REPORT.md](testing/NETWORK_REPORT.md).
-- **Listening Ports:** `0.0.0.0:3000` (Vite — **RESOLVED**, `127.0.0.1:3000` now returns `200 OK`!), `0.0.0.0:5000` (Express — bind behind reverse proxy in prod), `127.0.0.1:8001` (Voice Engine — loopback only).
-- **Frontend Security Headers (`127.0.0.1:3000`):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin` verified live (plus `client/public/_headers` & `client/vercel.json` for prod).
-- **Backend Security Headers (`:5000`):** Helmet active (`CSP`, `HSTS`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Vary: Origin, Accept-Encoding`, `Keep-Alive: timeout=5`).
-- **Tools Not Installed:** `openssl`, `nmap`, `wireshark` — external TLS cert & remote port checks marked **NOT TESTED** (local HTTP dev stack only).
-
----
-
-## 8. Performance Assessment
-
-Full details: [PERFORMANCE_REPORT.md](testing/PERFORMANCE_REPORT.md).
-- **Playwright Student Dashboard (`/dashboard/student`):** `TTFB: 24 ms` · `DOMContentLoaded: 925 ms` · `Load: 939 ms` · `FCP: 1200 ms`
-- **Bundle Size:** `817.01 kB` single JS chunk (`208.59 kB` gzip) — no `React.lazy()` code-splitting.
-- **LCP / INP / CLS:** **NOT TESTED** (Lighthouse CLI not installed).
-
----
-
-## 9. Load Testing Results
-
-### A. Grafana k6 v2.4.0 Controlled Run (`10 → 500 RPS`, `2s`/stage, stateless `/api/health`)
-
-| Metric | Value | Threshold | Status |
+| Task | Description | Status | Proof |
 |---|---|---|---|
-| **Total Requests / Checks** | `963` reqs / `1,926` checks (`100.00%` passed) | `http_req_failed < 5%` | **PASS (`0.00%`)** |
-| **Dropped Iterations** | `356` (`32.85/s` — generator/event-loop contention) | — | **WARN** |
-| **Avg / Median / P90** | `440.45 ms` / `593.28 ms` / `854.26 ms` | — | **WARN** |
-| **P95 Latency** | **`955.52 ms`** | `p(95) < 500 ms` | **FAIL** |
-| **P99 Latency / Max** | **`1.14 s`** / `1.27 s` | `p(99) < 1500 ms` | **PASS** |
-| **Data Throughput** | `106 kB/s` received · `7.1 kB/s` sent | — | Info |
-
-### B. Earlier Staged Baseline (`10 → 5,000 RPS`, Node keep-alive generator on `/api/health`)
-
-| Target RPS | Achieved RPS | P95 | P99 | Error Rate (`5xx`/Err) | Status |
-|---:|---:|---:|---:|---:|---|
-| `10` | `9` | `33.0 ms` | `33.0 ms` | `0.00%` | **PASS** |
-| `50` | `46` | `13.7 ms` | `16.7 ms` | `0.00%` | **PASS** |
-| `100` | `92` | `22.6 ms` | `28.2 ms` | `0.00%` | **PASS** |
-| `250` | `231` | `58.1 ms` | `62.9 ms` | `0.00%` | **PASS** |
-| `500` | `455` | `62.0 ms` | `73.9 ms` | `0.00%` | **PASS (`73.9%` CPU)** |
-| `1,000` | `969` | `444.2 ms` | `470.0 ms` | `0.00%` (`910` `429`s) | **RATE-LIMITED** |
-| `2,000` | `1,854` | `73.9 ms` | `89.5 ms` | `0.00%` (`2,000` `429`s) | **RATE-LIMITED** |
-| `3,000` | `1,546` | `838.4 ms` | `1,241.3 ms` | `0.00%` (`3,000` `429`s) | **RATE-LIMITED** |
-| `4,000` | `1,186` | `2,235.4 ms` | `2,337.0 ms` | `0.40%` (`16` Err, `3,984` `429`s) | **SATURATED (`99%` CPU)** |
-| `5,000` | `1,667` | `1,920.0 ms` | `1,969.3 ms` | `0.48%` (`24` Err, `4,976` `429`s) | **SATURATED** |
+| 0 | Branch `fix/audit-hardening`, `docker-compose.dev.yml`, `docker/sandbox/Dockerfile`, `.env.example` | **Blocked (Docker)** | Commit `2a6d160`; Docker Desktop/WSL2 requires admin UAC + reboot (`testing/BLOCKED.md`). |
+| 1.1 | Harden `SandboxRunner` to Docker-only (`503` fail-closed, never runs on host) | **Fixed (live Docker attack suite Blocked)** | Commit `4cf41d9`; `sandbox_isolation.test.ts` **3/3 pass**. Hardened flags: `--rm --network=none --user=10001:10001 --read-only --tmpfs /work:rw,exec,nosuid,nodev,size=64m --cap-drop=ALL --security-opt=no-new-privileges --memory=256m --cpus=0.5 --pids-limit=64`, zero host mounts/env vars, semaphore queue (`4`/`32`). |
+| 1.2 | Upgrade vulnerable packages (`vitest`, `zod`, `mongoose`, `mongodb`, `tinypool`) | **Fixed** | Commit `b2dc157`; `vitest@4.1.12`, `zod@4.6.7`, `mongoose@9.13.6` (`mongodb@7.9.1`). `npm audit`: Server **`0/0/0/0`**, Client **`0/0/0/0`**. |
+| 1.3 | Fix failing server tests (`assessment_ecosystem`, `subscription_ecosystem`, `sandbox_runner`, `codingJudge`) | **Fixed (Docker exec tests Blocked)** | Commit `2c3b170`; `assessment_ecosystem` **10/10 pass** (updated stale faculty cohort mocks without weakening prod checks); `subscription_ecosystem` **8/8 pass**. Live execution tests in `sandbox_runner.test.ts` (7) and `codingJudge.test.js` #8 fail cleanly with `503 SANDBOX_UNAVAILABLE` until Docker is installed. |
+| 2.4 | Real Razorpay order & raw-body HMAC webhook flow | **Fixed (live keys pending)** | Commit `5efc02a`; server-calculated pricing, `PaymentOrder` + `WebhookEvent` idempotency, raw-body `timingSafeEqual` HMAC-SHA256, ownership check, prod `402` lockout. `payment_razorpay.test.ts` **7/7 pass**. |
+| 2.5 | Strict CSP on `client/public/_headers` & `client/vercel.json` | **Fixed** | Commit `0bf7654`; kept `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`. |
+| 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass ignored in prod) | **Fixed** | Commit `cab5fde`; `rate-limit-redis@4.2.1` + `ioredis`; `api` (300/15m), `auth` (10/15m), `codeexec` (20/m); `RATE_LIMIT_FAIL_CLOSED` documented. `rate_limiters.test.ts` **3/3 pass**. |
+| 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` (Atlas) | **Fixed** | Commit `f041611`; confirmed `INST_EXISTS: false` (`subId: 6b06be43228945adab7a8c40`), exported to git-ignored `backups/orphan_sub_6b0537be3583bf14f57698d7.backup.json`, deleted **`1`** record. |
+| 2.8 | Confirm no demo credentials in production `dist/` | **Fixed / Verified** | Rebuilt `client/dist/`; grep for `Password@123`, `student1@nit.ac.in`, `Demo quick-login` returned **0 matches**. Verified live in Chromium, Firefox, and Edge. |
+| 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | **Fixed** | Commit `3127087`; zero tokens in `localStorage`; refresh token HttpOnly cookie-only (`Path=/api/v1/auth`, `SameSite=Lax`, `Secure` in prod); timing-safe double-submit `X-CSRF-Token`. `auth_cookie_csrf.test.ts` **4/4 pass**. |
+| 3.10 | `React.lazy()` + `Suspense` route code splitting | **Fixed** | Commit `56e2f13`; login initial JS reduced **`813.53 kB → 372.17 kB` (`-54.3%` raw)**; gzip **`209.15 kB → 117.99 kB` (`-43.6%`)**; `index` chunk **`531.36 kB → 90.02 kB` (`-83.1%`)**. Browser-measured `LOGIN_JS_DECODED_BYTES=372178`. |
+| 3.11 | Persist AI Mock Interview results in MongoDB with ownership checks | **Fixed** | Commit `b530c1f`; added `MockInterviewResult` model, saved on `/evaluate`, added `GET /results`, `GET/DELETE /results/:resultId` scoped to `userId` + `institutionId`. `interview_results.test.ts` **3/3 pass**. |
+| 3.12 | Bind Vite dev server to `127.0.0.1` | **Fixed** | Commit `dde3920`; `server.host: '127.0.0.1'` in `client/vite.config.ts`. |
+| 3.13 | `avatar-engine` isolated venv + `pytest` passing | **Fixed** | Commit `38bcd6b`; created `avatar-engine/.venv` (`pytest 9.2.0`, git-ignored) + `tests/test_avatar_core.py` (**3/3 pass**). |
+| 4.14 | Self-host Google Fonts & tighten CSP | **Fixed** | Commit `0104018`; bundled `@fontsource/ibm-plex-sans` & `@fontsource/jetbrains-mono` (400/500/600); removed Google Fonts links & CSP origins. Resolves `BUG-ENT-06` (SRI). |
+| 4.15 | Fix form `id`/`name` warnings | **Fixed** | Commits `f6855a6`, `3d44239`; added deterministic `id` and `name` to **96** `<input>`/`<select>`/`<textarea>` controls across **20** TSX files (`0` missing on `/login` in all 3 browsers). |
+| 4.16 | Remaining bug register items (`BUG-ENT-10`) | **Fixed** | Commit `45d8b4c`; deduplicated `Aarav Patel` in `server/src/scripts/seed.ts` (renamed `student@nit.ac.in` to `Rohan Mehta`) and fixed rank values `#1/#2/#3`. |
 
 ---
 
-## 10. Scalability Assessment
-- **5,000 RPS Status:** **NOT ACHIEVED** on single Node.js dev instance.
-- **Required for 10k–100k concurrent users:** Multiple autoscaled stateless API pods behind Load Balancer + Redis (rate-limiting store + leaderboard/question caching) + BullMQ async queues (code/ATS/TTS) + S3/R2 object storage + Docker/Judge0 worker pool + Atlas M30+ w/ read replicas.
+## 2. Phase 5 Sequential Verification Results (Current Run Only)
+
+### 5a. Type Check & Production Builds
+- `server` (`tsc`): **EXIT 0**
+- `client` (`tsc && vite build`): **EXIT 0** (`15.86s`, self-hosted `.woff2`/`.woff` assets bundled, `index-CmsAoPuj.js` `90.02 kB` / `27.22 kB` gzip)
+
+### 5b. Automated Test Suites
+- **Server Vitest** (`--exclude tests/codingJudge.test.js`): **`30/31` files passed · `170/177` tests passed** *(all `7` failures are `sandbox_runner.test.ts` throwing `503 SANDBOX_UNAVAILABLE` because Docker Desktop is absent)*
+- **`server/tests/codingJudge.test.js`** (`node --test`): **`7/8` passed** *(#8 fails with `503 SANDBOX_UNAVAILABLE` because Docker Desktop is absent)*
+- **`avatar-engine` `pytest`**: **`3/3` passed (`0.09s`)**
+
+### 5c. Playwright Verification (`vite preview` at `http://127.0.0.1:4173`, Zero Atlas Traffic)
+| Browser | Test | Duration | JS Decoded Bytes (`/login`) | Result |
+|---|---|---|---|---|
+| Chromium `1260` | `prod-build-unauth.spec.ts` | `6.2s` | `372,178` | **PASS** |
+| Firefox `162.0.1` | `prod-build-unauth.spec.ts` | `8.3s` | `372,178` | **PASS** |
+| Microsoft Edge | `prod-build-unauth.spec.ts` | `4.5s` | `372,178` | **PASS** |
+
+- Confirmed live in all 3 browsers: strict CSP without Google Fonts, `X-Frame-Options: SAMEORIGIN`, `nosniff`, zero demo creds, `0` form controls missing `id`/`name`, `0` `localStorage` tokens, `0` horizontal overflow (`360px` & `1440px`), `0` console/CSP errors.
+- Authenticated tests (`TC-02`, split `TC-03a/b/c` in `testing/playwright/tests/enterprise-audit.spec.ts`) are **Blocked** pending local MongoDB container (never run against Atlas).
+
+### 5d. `npm audit`
+- **Server:** `{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}`
+- **Client:** `{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}`
+
+### 5e. OWASP ZAP `2.17.1` Passive Scan (`http://127.0.0.1:4173`)
+- Report: `testing/reports/zap/zap-passive-prod.json` & `.html` (`19` URLs spidered)
+- **High:** `0` · **Low:** `0` · **Medium:** `2` *(both CSP nuance notes)* · **Informational:** `1` (`Modern Web Application`)
+  - `CSP: Wildcard Directive` (`https:` in `img-src`, `https://*.onrender.com` in `connect-src`/`media-src` — replace with exact prod API origin)
+  - `CSP: style-src unsafe-inline` (needed for React inline style props)
+- **Resolved from prior audit:** `CSP Header Not Set`, `Sub Resource Integrity Attribute Missing` (Google Fonts), `Missing Anti-clickjacking Header`, `X-Content-Type-Options Header Missing`.
+- **Active scan:** **Blocked** pending local MongoDB/Docker stack (`testing/security/zap-active-staging.yaml`).
+
+### 5f. Lighthouse (`/login`, `http://127.0.0.1:4173/login`)
+- Report: `testing/reports/lighthouse-login.json`
+- **Scores:** Performance **`94`** · Accessibility **`100`** · Best Practices **`100`** · SEO **`91`**
+- **Core Web Vitals:** FCP **`2.4 s`** · LCP **`2.4 s`** · CLS **`0`** · TBT **`120 ms`** · Speed Index **`2.4 s`**
+- `/dashboard/student` Lighthouse: **Blocked** pending local MongoDB container.
+
+### 5g. Grafana `k6 v2.4.0` (`/api/v1/health`, Isolated Local App, Zero Atlas Traffic)
+| Run | Target | Total Reqs | Achieved Avg RPS | `2xx` | `429` | Errors | Dropped | Avg | P95 |
+|---|---|---|---|---|---|---|---|---|---|
+| `LOAD_TEST=true` (bypass ON) | `10 → 500 RPS` ramp | `6,949` | `210.6 RPS` (peak `500`) | **`6,949`** | `0` | `0` | `0` | `1.10 ms` | **`2.26 ms`** |
+| `LOAD_TEST=false` (bypass OFF) | `120 RPS` × `5s` burst | `601` | `120.1 RPS` | **`299`** *(+1 readiness = exact `300` cap)* | **`302`** | `0` | `0` | `1.20 ms` | **`2.07 ms`** |
+
+- DB-read endpoint k6 benchmark: **Blocked** pending local MongoDB container.
 
 ---
 
-## 11. Bug Register & 12. Security Findings
-See complete registers in [BUG_REGISTER.md](testing/BUG_REGISTER.md) and [SECURITY_REPORT.md](testing/SECURITY_REPORT.md).
+## 3. Source Changes (Commits on `fix/audit-hardening`)
+1. `2a6d160` — `docker-compose.dev.yml`, `docker/sandbox/Dockerfile`, `.env.example`, trackers
+2. `4cf41d9` — Docker-only `SandboxRunner` (`503` fail-closed), `ServiceUnavailableError`, `sandbox_isolation.test.ts`
+3. `b2dc157` — Upgraded `vitest@4.1.12`, `zod@4.6.7`, `mongoose@9.13.6`; Zod v4 compatibility in `validateRequest.ts` & `resume.schema.ts`
+4. `2c3b170` — Updated stale faculty cohort mocks in `assessment_ecosystem.test.ts`
+5. `5efc02a` — Razorpay order flow, raw-body HMAC webhook, idempotency, prod `402` lockout, `payment_razorpay.test.ts`
+6. `0bf7654` — Strict CSP headers in `client/public/_headers`, `client/vercel.json`, `client/vite.config.ts`
+7. `cab5fde` — Redis-backed rate limiters (`rateLimiters.ts`), `LOAD_TEST` prod lockout, `rate_limiters.test.ts`, `.gitignore` backup rules
+8. `f041611` — Task 2.7 orphan subscription backup & delete proof + Task 2.8 dist verification
+9. `3127087` — HttpOnly/Secure/SameSite refresh cookie, double-submit CSRF, in-memory access token (`AuthContext.tsx`), `auth_cookie_csrf.test.ts`
+10. `56e2f13` — `React.lazy()` + `Suspense` route splitting in `client/src/App.tsx`
+11. `b530c1f` — `MockInterviewResult` model, scoped `GET/DELETE /results`, `interview_results.test.ts`
+12. `dde3920` — Vite dev server bound to `127.0.0.1`
+13. `38bcd6b` — `avatar-engine` pytest unit tests (`test_avatar_core.py`) + isolated `.venv`
+14. `0104018` — Self-hosted `@fontsource` fonts + removed Google Fonts from HTML & CSP
+15. `f6855a6` & `3d44239` — Deterministic `id`/`name` on `96` form controls across `20` TSX files; `.venv/` git-ignored
+16. `45d8b4c` — Deduplicated `Aarav Patel` seed user & fixed rank values in `server/src/scripts/seed.ts`
 
 ---
 
-## 13. Recommendations
-- **Critical (Fix Immediately):** Containerize `SandboxRunner` (Docker `--network none` or Judge0); plan safe major upgrade of `mongoose`/`zod`/`vitest` to clear `npm audit` CVEs; fix failing Vitest tests (`4` files).
-- **High (Fix Before Production):** Wire real Razorpay/Stripe order + HMAC webhook verification; add security headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`) on Frontend Static Site / Nginx; add Redis rate-limiting store; remove orphaned `6b0537be3583bf14f57698d7` subscription record; gate demo quick-login behind `import.meta.env.DEV`.
-- **Medium:** Move refresh token strictly to `HttpOnly` cookie; add `React.lazy()` code-splitting; persist AI Mock Interview results in MongoDB; bind Vite explicitly to `host: true` / IPv4 if needed; install `pytest` in `avatar-engine` env.
-- **Low:** Add SRI hashes or self-host fonts; fix remaining `14` form `id`/`name` warnings; run ZAP active scan against isolated staging DB.
-
----
-
-## 14. Final Verdict
-
-- **Overall Score:** **`72 / 100`**
-- **Verdict:** **`Not Ready for Production`**
-
----
-
-## 15. Test Execution Evidence
-- Activity Log: `testing/reports/playwright-activity.log`
-- Playwright HTML Report: `testing/reports/playwright/index.html`
-- Playwright Videos: `testing/recordings/`
-- Evidence Screenshots: `testing/reports/evidence/{frontend,responsive,security}/` (`16` PNGs)
-- k6 Summary JSON: `testing/reports/k6/controlled-summary.json` · `testing/reports/k6/controlled-summary-r2.json`
-- OWASP ZAP Passive HTML Report: `testing/reports/zap/zap-passive-report.html` *(Round 2: `0` High, `2` Medium, `0` Low)*
-- Unverified Areas: ZAP active scan (staging approval required), remote TLS/DNS (local dev only), Lighthouse CWV (`LCP`/`INP`/`CLS`), Firefox/Edge desktop binaries, `avatar-engine` Pytest suite.
+## 4. Remaining Actions for You (Before Production Cutover)
+1. **Install Docker Desktop (WSL2 backend)** — requires admin UAC + reboot. Then run:
+   - `docker build -t swadhyayi-sandbox:1.0 docker/sandbox`
+   - `docker compose -f docker-compose.dev.yml up -d`
+   - Re-run `sandbox_runner.test.ts`, `codingJudge.test.js`, authenticated Playwright (`TC-02`, `TC-03a/b/c`), `zap-active-staging.yaml`, Lighthouse `/dashboard/student`, and k6 DB-read benchmark.
+2. **Upgrade Node.js** from `v20.18.1` → `>=20.19.0` (or Node 22 LTS) to satisfy `mongoose@9.13.6` / `mongodb@7.9.1` engine requirements.
+3. **Add Environment Variables** in Render / production (names in `.env.example`):
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+   - `REDIS_URL`, `RATE_LIMIT_FAIL_CLOSED=true` (recommended for multi-replica prod)
+   - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (strong random values)
+   - Replace `https://*.onrender.com` in frontend CSP with your exact production API origin.
+4. **Re-seed** clean dev/staging DBs with `npm run seed --workspace=server` to pick up the deduplicated `Rohan Mehta` seed user (`BUG-ENT-10`).
+5. **Review & merge** `fix/audit-hardening` into `main` when ready (nothing has been pushed).

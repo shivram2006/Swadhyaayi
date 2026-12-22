@@ -139,11 +139,9 @@ test.describe('Enterprise Audit — Visible Playwright Suite', () => {
     expect(failedRequests).toHaveLength(0);
   });
 
-  test('TC-03: Faculty, Admin & Super Admin portals smoke', async ({ page }) => {
+  test('TC-03a: Faculty portal smoke', async ({ page }) => {
     const { consoleErrors, failedRequests } = attachMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-
-    // Faculty
     await login(page, 'faculty@nit.ac.in', 'Faculty');
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: path.join(EV_ROOT, 'frontend/faculty-dashboard.png') });
@@ -152,8 +150,14 @@ test.describe('Enterprise Audit — Visible Playwright Suite', () => {
     await page.screenshot({ path: path.join(EV_ROOT, 'frontend/faculty-question-bank.png') });
     await page.getByRole('button', { name: /log out/i }).click();
     await page.waitForURL(/\/login/);
+    log(`TC-03a ConsoleErrors=${consoleErrors.length} FailedReqs=${failedRequests.length}`);
+    expect(consoleErrors).toHaveLength(0);
+    expect(failedRequests).toHaveLength(0);
+  });
 
-    // Admin
+  test('TC-03b: Admin portal smoke', async ({ page }) => {
+    const { consoleErrors, failedRequests } = attachMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, 'admin@nit.ac.in', 'College Admin');
     await page.waitForLoadState('networkidle');
     await page.goto('/admin/students');
@@ -161,16 +165,21 @@ test.describe('Enterprise Audit — Visible Playwright Suite', () => {
     await page.screenshot({ path: path.join(EV_ROOT, 'frontend/admin-students.png') });
     await page.getByRole('button', { name: /log out/i }).click();
     await page.waitForURL(/\/login/);
+    log(`TC-03b ConsoleErrors=${consoleErrors.length} FailedReqs=${failedRequests.length}`);
+    expect(consoleErrors).toHaveLength(0);
+    expect(failedRequests).toHaveLength(0);
+  });
 
-    // Super Admin
+  test('TC-03c: Super Admin portal smoke', async ({ page }) => {
+    const { consoleErrors, failedRequests } = attachMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, 'super@swadhyayi.com', 'Super Admin');
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: path.join(EV_ROOT, 'frontend/super-dashboard.png') });
     await page.goto('/super/subscriptions');
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: path.join(EV_ROOT, 'frontend/super-subscriptions.png') });
-
-    log(`TC-03 ConsoleErrors=${consoleErrors.length} FailedReqs=${failedRequests.length}`);
+    log(`TC-03c ConsoleErrors=${consoleErrors.length} FailedReqs=${failedRequests.length}`);
     expect(consoleErrors).toHaveLength(0);
     expect(failedRequests).toHaveLength(0);
   });

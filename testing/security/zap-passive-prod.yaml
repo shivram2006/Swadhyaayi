@@ -1,0 +1,39 @@
+env:
+  contexts:
+    - name: "swadhyayi-prod-preview-passive"
+      urls:
+        - "http://127.0.0.1:4173"
+      includePaths:
+        - "http://127.0.0.1:4173.*"
+  parameters:
+    failOnError: false
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "swadhyayi-prod-preview-passive"
+      maxDuration: 1
+      maxDepth: 3
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-passive-prod.json"
+      reportTitle: "Swadhyayi Production Build ZAP Passive Scan"
+      displayReport: false
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-passive-prod.html"
+      reportTitle: "Swadhyayi Production Build ZAP Passive Scan"
+      displayReport: false
