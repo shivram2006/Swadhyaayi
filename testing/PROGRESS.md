@@ -1,0 +1,22 @@
+# Audit Hardening Progress (`fix/audit-hardening`)
+
+| Phase | Task | Status | Proof / Commit |
+|---|---|---|---|
+| 0 | Setup branch, tools, docker-compose.dev.yml & baseline | IN_PROGRESS | — |
+| 1.1 | Docker Sandbox isolation (`SandboxRunner`) | PENDING | — |
+| 1.2 | Vulnerable packages (`mongoose`, `mongodb`, `zod`, `vitest`, `tinypool`) | PENDING | — |
+| 1.3 | Failing server tests (`assessment_ecosystem`, `sandbox_runner`, `codingJudge`) | PENDING | — |
+| 2.4 | Real Razorpay order & raw-body HMAC webhook flow | PENDING | — |
+| 2.5 | Strict CSP on `client/public/_headers` & `client/vercel.json` | PENDING | — |
+| 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass) | PENDING | — |
+| 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` backup & delete (Atlas) | PENDING | — |
+| 2.8 | Demo login absent from prod `dist/` | PENDING | — |
+| 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | PENDING | — |
+| 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | PENDING | — |
+| 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | PENDING | — |
+| 3.12 | Bind Vite dev server to `127.0.0.1` | PENDING | — |
+| 3.13 | `avatar-engine` venv + `pytest` passing | PENDING | — |
+| 4.14 | Self-host Google Fonts & remove from CSP | PENDING | — |
+| 4.15 | Fix remaining form `id`/`name` warnings | PENDING | — |
+| 4.16 | Remaining open items in `testing/BUG_REGISTER.md` | PENDING | — |
+| 5 | Sequential final verification + rewritten `QA_AUDIT_REPORT.md` | PENDING | — |
