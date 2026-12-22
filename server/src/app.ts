@@ -31,6 +31,18 @@ export const createApp = (): Application => {
   // Security Headers
   app.use(helmet());
 
+  // Fast health endpoints: keep Helmet headers, bypass CORS/rate-limit/parsers/logging
+  const healthHandler = (_req: Request, res: Response) => {
+    sendSuccess(res, {
+      status: 'UP',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      environment: config.env,
+    });
+  };
+  app.get('/api/health', healthHandler);
+  app.get('/api/v1/health', healthHandler);
+
   // CORS configuration (production allows only CLIENT_URL; dev adds local Vite/preview origins)
   const allowedOrigins =
     config.env === 'production'
@@ -55,7 +67,7 @@ export const createApp = (): Application => {
   app.use('/api/v1', apiLimiter);
 
   // Core Parsers & Compression (capture raw body for HMAC webhook verification)
-  app.use(compression());
+  app.use(compression({ threshold: 1024 }));
   app.use(cookieParser());
   app.use(
     express.json({
@@ -69,9 +81,14 @@ export const createApp = (): Application => {
   );
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-  // Logging in non-test mode
-  if (config.env !== 'test') {
-    app.use(morgan('dev'));
+  // Logging (controlled by REQUEST_LOG=on|off, default on; skips health routes)
+  const requestLogEnabled = (process.env.REQUEST_LOG || 'on').toLowerCase() !== 'off';
+  if (config.env !== 'test' && requestLogEnabled) {
+    app.use(
+      morgan('dev', {
+        skip: (req) => req.path === '/api/health' || req.path === '/api/v1/health',
+      })
+    );
   }
 
   // Root landing endpoint
@@ -84,18 +101,6 @@ export const createApp = (): Application => {
       health: '/api/health',
     });
   });
-
-  // Health check endpoint (both /api/health and /api/v1/health)
-  const healthHandler = (_req: Request, res: Response) => {
-    sendSuccess(res, {
-      status: 'UP',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: config.env,
-    });
-  };
-  app.get('/api/health', healthHandler);
-  app.get('/api/v1/health', healthHandler);
 
   // API Routes
   app.use('/api/v1/auth', authRouter);

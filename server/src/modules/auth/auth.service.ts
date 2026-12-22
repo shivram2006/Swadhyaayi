@@ -4,13 +4,41 @@ import { hashPassword, verifyPassword } from '../../core/utils/password';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../../core/utils/jwt';
 import { ConflictError, UnauthorizedError, NotFoundError, ValidationError } from '../../core/utils/appError';
 
+/**
+ * 30s in-process single-flight cache for public active institutions list.
+ * NOTE: In multi-worker cluster mode, other workers may serve data up to 30s stale.
+ * Errors are never cached. Only public non-tenant-specific catalog data belongs here.
+ */
+const PUBLIC_INST_CACHE_TTL_MS = 30_000;
+let publicInstCache: { data: any[]; expiresAt: number } | null = null;
+let publicInstInFlight: Promise<any[]> | null = null;
+
+export function clearPublicInstitutionsCache(): void {
+  publicInstCache = null;
+  publicInstInFlight = null;
+}
+
 export class AuthService {
   static async getPublicInstitutions() {
-    const institutions = await Institution.find({ status: 'ACTIVE' })
+    const now = Date.now();
+    if (publicInstCache && publicInstCache.expiresAt > now) {
+      return publicInstCache.data;
+    }
+    if (publicInstInFlight) {
+      return publicInstInFlight;
+    }
+    publicInstInFlight = Institution.find({ status: 'ACTIVE' })
       .select('name code')
       .sort({ name: 1 })
-      .lean();
-    return institutions;
+      .lean()
+      .then((rows) => {
+        publicInstCache = { data: rows, expiresAt: Date.now() + PUBLIC_INST_CACHE_TTL_MS };
+        return rows;
+      })
+      .finally(() => {
+        publicInstInFlight = null;
+      });
+    return publicInstInFlight;
   }
 
   static async registerStudent(data: {
@@ -126,6 +154,7 @@ export class AuthService {
       contactEmail: data.contactEmail.toLowerCase(),
       status: 'ACTIVE',
     });
+    clearPublicInstitutionsCache();
 
     const passwordHash = await hashPassword(data.adminPassword);
     const adminUser = await User.create({
