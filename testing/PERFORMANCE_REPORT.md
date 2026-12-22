@@ -1,34 +1,47 @@
-# Swadhyayi — Performance, Core Web Vitals & Load Test Report (`ac91bb0`)
+# Swadhyayi — Performance & 2,000 RPS Verification Report (`fix/audit-all`)
 
-- **Date:** 2026-12-22 (Fresh Docker-live read-only audit)
+- **Date:** 2026-12-22
 - **Host:** Windows 11, 8 logical CPUs, 8 GB RAM, Node `v20.18.1`, Docker `29.10.2` (MongoDB 7 + Redis 7)
+- **Server Config:** Built `server/dist/server.js`, `WEB_CONCURRENCY=4` (`cluster.SCHED_RR`), `REQUEST_LOG=off`, `LOAD_TEST=true`, `MONGO_URI=mongodb://127.0.0.1:27017/swadhyayi`, `REDIS_URL=redis://127.0.0.1:6379`, backlog `4096`, `keepAliveTimeout=70s`.
+- **Pass Criteria at `2,000 RPS`:** 3 consecutive runs per endpoint with `0` failed, `0` dropped, `>=1,980` achieved RPS, `P95 < 500 ms`.
 
-## 1. Core Web Vitals & Lighthouse
-- **Lighthouse `/login` (`testing/reports/lighthouse-login.json`, same unmodified build):**
-  - Performance **`94`** · Accessibility **`100`** · Best Practices **`100`** · SEO **`91`**
-  - FCP **`2.4 s`** · LCP **`2.4 s`** · CLS **`0`** · TBT **`120 ms`** · SI **`2.4 s`**
-  - *(Fresh Lighthouse retry during this session encountered `ConnectionClosedError` due to 8 GB RAM contention alongside Docker Desktop.)*
-- **Headed Playwright `/dashboard/student` (or `/subscription` redirect) timing:** `TTFB=14ms`, `DOMContentLoaded=447ms`, `load=448ms`, `FCP=692ms`.
-- **Initial `/login` JS Bundle:** **`372.17 kB` raw** (`117.99 kB` gzip; `-54.3%` from `813.53 kB` after `React.lazy()`).
+## 1. `/api/v1/health` (Cluster `WEB_CONCURRENCY=4`, Fast Path)
+| Run | Target RPS | Duration | Achieved RPS | Reqs | Failed | Dropped | P95 | Max | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| Warmup | `200` | `15s` | `200.0` | `3,001` | `0` | `0` | `18.14 ms` | `124.30 ms` | WARMUP |
+| `HEALTH_500` | `500` | `30s` | `500.0` | `15,000` | `0` | `0` | `1.89 ms` | `33.41 ms` | **PASS** |
+| `HEALTH_1000` | `1,000` | `30s` | `1,000.0` | `30,001` | `0` | `0` | `1.42 ms` | `20.60 ms` | **PASS** |
+| `HEALTH_1500` | `1,500` | `30s` | `1,499.9` | `45,001` | `0` | `0` | `1.55 ms` | `32.42 ms` | **PASS** |
+| `HEALTH_2000_R1` *(cold)* | `2,000` | `60s` | `610.7` | `67,273` | `0` | `1,002` | `7.50 ms` | `71,156.96 ms` | FAIL (1 stall) |
+| `HEALTH_2000_R2` | `2,000` | `60s` | `1,999.9` | `119,999` | `0` | `0` | `5.52 ms` | `370.11 ms` | PASS |
+| `HEALTH_2000_R3` | `2,000` | `60s` | `2,000.0` | `120,001` | `0` | `0` | `1.94 ms` | `53.90 ms` | PASS |
+| `HEALTH_2000_R4` *(no warmup)* | `2,000` | `60s` | `1,998.0` | `119,883` | `0` | `116` | `19.93 ms` | `842.26 ms` | FAIL (dropped) |
+| `HEALTH_WARM2` | `200` | `15s` | `200.0` | `3,000` | `0` | `0` | `2.97 ms` | `56.21 ms` | WARMUP |
+| **`HEALTH_2000_C1`** | `2,000` | `60s` | **`2,000.0`** | `120,002` | **`0`** | **`0`** | **`1.99 ms`** | `146.62 ms` | **PASS (1/3)** |
+| **`HEALTH_2000_C2`** | `2,000` | `60s` | **`1,999.9`** | `120,000` | **`0`** | **`0`** | **`1.71 ms`** | `36.41 ms` | **PASS (2/3)** |
+| **`HEALTH_2000_C3`** | `2,000` | `60s` | **`1,999.9`** | `120,000` | **`0`** | **`0`** | **`1.69 ms`** | `62.44 ms` | **PASS (3/3)** |
 
-## 2. Grafana `k6 v2.4.0` — DB-Backed Reads (`GET /api/v1/auth/institutions`, Local Docker MongoDB 7, `LOAD_TEST=true`)
-| Target RPS | Achieved RPS | Total Reqs | `2xx` | Errors | Error Rate | Avg | P95 | P99 | Dropped | Status |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `10` | `10.2` | `61` | `61` | `0` | `0.00%` | `7.95 ms` | `10.65 ms` | `16.49 ms` | `0` | **PASSED** |
-| `50` | `50.0` | `300` | `300` | `0` | `0.00%` | `7.24 ms` | `10.22 ms` | `32.69 ms` | `0` | **PASSED** |
-| `100` | `100.0` | `600` | `600` | `0` | `0.00%` | `6.84 ms` | `9.31 ms` | `18.61 ms` | `0` | **PASSED** |
-| `250` | `249.8` | `1,500` | `1,500` | `0` | `0.00%` | `5.13 ms` | `7.40 ms` | `20.80 ms` | `0` | **PASSED** |
-| `500` | `499.9` | `3,000` | `3,000` | `0` | `0.00%` | `34.03 ms` | `141.51 ms` | `262.41 ms` | `0` | **PASSED** |
-| `1,000` | `500.1` | `3,441` | `3,441` | `0` | `0.00%` | `857.27 ms` | **`1,144.63 ms`** | `1,186.03 ms` | **`2,560`** | **FAILED (Safety Stop)** |
+## 2. `GET /api/v1/auth/institutions` (Cluster `WEB_CONCURRENCY=4`, 30s Single-Flight Cache)
+| Run | Target RPS | Duration | Achieved RPS | Reqs | Failed | Dropped | P95 | Max | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| `INST_WARMUP` | `200` | `15s` | `200.0` | `3,001` | `0` | `0` | `3.04 ms` | `64.71 ms` | WARMUP |
+| `INST_500` | `500` | `30s` | `500.0` | `15,001` | `0` | `0` | `2.33 ms` | `21.12 ms` | **PASS** |
+| `INST_1000` | `1,000` | `30s` | `1,000.0` | `30,001` | `0` | `0` | `2.19 ms` | `44.87 ms` | **PASS** |
+| `INST_1500` | `1,500` | `30s` | `1,499.9` | `45,001` | `0` | `0` | `2.19 ms` | `39.77 ms` | **PASS** |
+| **`INST_2000_R1`** | `2,000` | `60s` | **`1,999.9`** | `120,004` | **`0`** | **`0`** | **`16.99 ms`** | `638.21 ms` | **PASS (1/3)** |
+| **`INST_2000_R2`** | `2,000` | `60s` | **`2,000.0`** | `120,001` | **`0`** | **`0`** | **`2.53 ms`** | `78.92 ms` | **PASS (2/3)** |
+| **`INST_2000_R3`** | `2,000` | `60s` | **`2,000.0`** | `120,001` | **`0`** | **`0`** | **`2.56 ms`** | `63.04 ms` | **PASS (3/3)** |
 
-## 3. Grafana `k6 v2.4.0` — Stateless Health (`/api/v1/health`, Earlier Same Build)
-| Target RPS | Achieved RPS | P95 | P99 | Error Rate | Dropped | Status |
-|---|---|---|---|---|---|---|
-| `10`..`500` | `10.2`..`500.1` | `2.14`–`72.57 ms` | `3.28`–`103.04 ms` | `0.00%` | `0` | **PASSED** |
-| `1,000` | `1,000.0` | `184.65 ms` | `223.36 ms` | `0.00%` | `0` | **PASSED** |
-| `2,000` | `1,649.6` | `1,222.39 ms` | `3,561.55 ms` | `53.79%` | `1,067` | **FAILED (Safety Stop)** |
+## 3. Authenticated Uncached DB Read (`GET /api/v1/coding?limit=20`, Real MongoDB 7 — Informational Only)
+| Target RPS | Duration | Achieved RPS | Reqs | Failed (`connErr`) | Dropped | P95 | Max |
+|---|---|---|---|---|---|---|---|
+| `100` | `20s` | `83.1` | `1,665` | `0` (`0`) | `336` | `1,927.76 ms` | `2,963.30 ms` |
+| `250` | `20s` | `141.4` | `2,959` | `0` (`0`) | `2,042` | `2,164.36 ms` | `2,794.49 ms` |
+| `500` | `20s` | `149.4` | `3,271` | `0` (`0`) | `6,732` | `4,373.55 ms` | `4,890.31 ms` |
+| `1,000` | `20s` | `157.4` | `3,997` | `3,430` (`3,430`) | `16,003` | `6,463.87 ms` | `6,974.21 ms` |
 
-## 4. Scalability Ceiling Summary
-- **Single-node stateless ceiling:** **`1,000 RPS`** (`0.00%` err, P95 `184.65 ms`).
-- **Single-node DB-read ceiling (local MongoDB 7, 50-conn pool):** **`500 RPS`** (`0.00%` err, P95 `141.51 ms`; queues/drops sharply at `1,000 RPS` → `500.1` achieved, `2,560` dropped).
-- **Reaching `5,000 RPS`:** fix `BUG-AUD-19` (Redis store startup crash), run `>=6–10` stateless replicas behind Nginx/LB, cache hot read endpoints (`/auth/institutions`, roadmaps, problem lists) in Redis, and use MongoDB read replicas.
+> **Honest Scope Note:** `/api/v1/health` and the cached `/api/v1/auth/institutions` endpoint cleanly sustain **`2,000 RPS`** (`3/3` consecutive `60s` runs, `0` errors, `0` dropped). Uncached authenticated DB reads (`GET /api/v1/coding?limit=20`) saturate around **`~80–140 RPS`** on this single local Docker MongoDB 7 instance — do **not** claim `2,000 RPS` for the entire application without adding Redis query caching + MongoDB read replicas.
+
+## 4. Rate Limiting Proof (Real Redis `rl:api:ip:127.0.0.1`)
+- `LOAD_TEST=false` (`100 RPS × 5s`): **`300` `2xx`**, **`202` `429`**, `0` connection errors.
+- `NODE_ENV=production` + `LOAD_TEST=true` (`100 RPS × 2s`): **`0` `2xx`**, **`184` `429`**, `0` connection errors (bypass strictly ignored & shared Redis quota persisted across processes).
