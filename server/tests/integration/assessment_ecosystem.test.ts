@@ -104,6 +104,13 @@ describe('Institutional Test & Live Proctoring API Integration Tests', () => {
     });
 
     it('should allow FACULTY to create an assessment', async () => {
+      vi.spyOn(User, 'findById').mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
+            assignedCohorts: [{ course: 'B.Tech', semester: 6, section: 'A' }],
+          }),
+        }),
+      } as any);
       vi.spyOn(Assessment, 'create').mockResolvedValue(mockAssessment as any);
 
       const res = await request(app)
@@ -299,6 +306,14 @@ describe('Institutional Test & Live Proctoring API Integration Tests', () => {
     });
 
     it('should allow FACULTY to access live proctoring dashboard', async () => {
+      vi.spyOn(User, 'findById').mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
+            assignedCohorts: [{ course: 'B.Tech', semester: 6, section: 'A' }],
+          }),
+        }),
+      } as any);
+
       vi.spyOn(Assessment, 'findOne').mockReturnValue({
         lean: vi.fn().mockResolvedValue(mockAssessment),
       } as any);
@@ -309,7 +324,14 @@ describe('Institutional Test & Live Proctoring API Integration Tests', () => {
             lean: vi.fn().mockResolvedValue([
               {
                 _id: '60d5ecb8b5c9c614b8e8bs01',
-                userId: { firstName: 'Rohan', lastName: 'Verma', rollNumber: '23CS01' },
+                userId: {
+                  firstName: 'Rohan',
+                  lastName: 'Verma',
+                  rollNumber: '23CS01',
+                  course: 'B.Tech',
+                  semester: 6,
+                  section: 'A',
+                },
                 status: 'IN_PROGRESS',
                 tabSwitchCount: 1,
                 isFlaggedForCheating: false,
