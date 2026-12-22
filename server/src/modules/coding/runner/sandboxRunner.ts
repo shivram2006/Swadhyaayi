@@ -4,11 +4,12 @@ import { ExecutionResult, ITestCaseInput, BatchEvaluationResult } from './codeRu
 import { TestCaseComparator } from './testCaseComparator';
 import { ServiceUnavailableError } from '../../../core/utils/appError';
 
-const MAX_STDOUT_BYTES = 64 * 1024; // 64 KB
-const MAX_STDERR_BYTES = 32 * 1024; // 32 KB
+const MAX_STDOUT_BYTES = 64 * 1024; // 64 KB per case
+const MAX_STDERR_BYTES = 32 * 1024; // 32 KB per case
+const MAX_HOST_JSON_BYTES = 32 * 1024 * 1024; // 32 MB hard cap for JSON-escaped batch output
 const DEFAULT_IMAGE = process.env.SANDBOX_DOCKER_IMAGE || 'swadhyayi-sandbox:1.0';
-const MAX_CONCURRENCY = Math.max(1, parseInt(process.env.SANDBOX_MAX_CONCURRENCY || '4', 10));
-const MAX_QUEUE = Math.max(1, parseInt(process.env.SANDBOX_MAX_QUEUE || '32', 10));
+let maxConcurrency = Math.max(1, parseInt(process.env.SANDBOX_MAX_CONCURRENCY || '4', 10));
+let maxQueue = Math.max(1, parseInt(process.env.SANDBOX_MAX_QUEUE || '32', 10));
 
 /**
  * Tiny bootstrap executed inside the disposable Docker container.
@@ -121,12 +122,60 @@ export class SandboxRunner {
     ];
   }
 
+  public static setConcurrencyLimits(concurrency: number, queue?: number): void {
+    maxConcurrency = Math.max(1, Math.floor(concurrency));
+    if (typeof queue === 'number') {
+      maxQueue = Math.max(1, Math.floor(queue));
+    }
+  }
+
+  public static computeHostJsonCap(caseCount: number): number {
+    const count = Math.max(1, caseCount);
+    const computed = count * (MAX_STDOUT_BYTES + MAX_STDERR_BYTES) * 6 + 64 * 1024;
+    return Math.min(MAX_HOST_JSON_BYTES, computed);
+  }
+
+  private static async callRemoteWorker(endpoint: string, body: Record<string, any>, timeoutMs: number): Promise<any> {
+    const workerUrl = (process.env.SANDBOX_WORKER_URL || '').replace(/\/$/, '');
+    const secret = process.env.SANDBOX_WORKER_SECRET || '';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(`${workerUrl}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-sandbox-secret': secret,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new ServiceUnavailableError(
+          `Sandbox worker error (HTTP ${resp.status}): ${text.slice(0, 200) || 'unavailable'}`,
+          'SANDBOX_UNAVAILABLE'
+        );
+      }
+      const data: any = await resp.json();
+      return data?.data ?? data;
+    } catch (err: any) {
+      if (err instanceof ServiceUnavailableError) throw err;
+      throw new ServiceUnavailableError(
+        `Sandbox worker unavailable: ${err?.message || 'connection failed'}`,
+        'SANDBOX_UNAVAILABLE'
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private static async acquireSlot(): Promise<void> {
-    if (this.activeRuns < MAX_CONCURRENCY) {
+    if (this.activeRuns < maxConcurrency) {
       this.activeRuns += 1;
       return;
     }
-    if (this.waitQueue.length >= MAX_QUEUE) {
+    if (this.waitQueue.length >= maxQueue) {
       throw new ServiceUnavailableError(
         'Sandbox execution queue is full. Please retry in a few seconds.',
         'SANDBOX_QUEUE_FULL'
@@ -166,11 +215,16 @@ export class SandboxRunner {
     await this.acquireSlot();
     const containerName = `sw-sbx-${crypto.randomBytes(6).toString('hex')}`;
     const args = this.buildDockerArgs(containerName);
+    const caseCount = Array.isArray(payload.cases) ? payload.cases.length : 1;
+    const hostJsonCap = this.computeHostJsonCap(caseCount);
 
     try {
       return await new Promise<any>((resolve, reject) => {
-        let stdout = '';
-        let stderr = '';
+        const stdoutChunks: Buffer[] = [];
+        const stderrChunks: Buffer[] = [];
+        let stdoutBytes = 0;
+        let stderrBytes = 0;
+        let outputOverflow = false;
         let settled = false;
 
         const proc = spawn('docker', args, {
@@ -197,11 +251,33 @@ export class SandboxRunner {
           resolve({ single: { exit: -1, out: '', err: 'Time Limit Exceeded', ms: wallTimeoutMs, tle: true } });
         }, wallTimeoutMs);
 
-        proc.stdout.on('data', (chunk) => {
-          if (stdout.length < MAX_STDOUT_BYTES) stdout += chunk.toString();
+        // Collect raw Buffers and decode UTF-8 once at close (fixes BUG-20 escaping/multibyte truncation)
+        proc.stdout.on('data', (chunk: Buffer) => {
+          if (outputOverflow || settled) return;
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          stdoutBytes += buf.length;
+          if (stdoutBytes > hostJsonCap) {
+            outputOverflow = true;
+            settled = true;
+            clearTimeout(timer);
+            killContainer();
+            reject(
+              new ServiceUnavailableError(
+                `Sandbox output exceeded maximum host buffer limit (${hostJsonCap} bytes)`,
+                'OUTPUT_LIMIT_EXCEEDED'
+              )
+            );
+            return;
+          }
+          stdoutChunks.push(buf);
         });
-        proc.stderr.on('data', (chunk) => {
-          if (stderr.length < MAX_STDERR_BYTES) stderr += chunk.toString();
+        proc.stderr.on('data', (chunk: Buffer) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (stderrBytes < MAX_STDERR_BYTES) {
+            const take = Math.min(buf.length, MAX_STDERR_BYTES - stderrBytes);
+            stderrChunks.push(buf.subarray(0, take));
+            stderrBytes += take;
+          }
         });
 
         proc.on('error', (err) => {
@@ -224,13 +300,15 @@ export class SandboxRunner {
             resolve({ memoryLimit: true, err: 'Memory Limit Exceeded (OOM killed)' });
             return;
           }
+          const stdout = Buffer.concat(stdoutChunks).toString('utf8').trim();
+          const stderr = Buffer.concat(stderrChunks).toString('utf8').trim();
           try {
-            const parsed = JSON.parse(stdout.trim());
+            const parsed = JSON.parse(stdout);
             resolve(parsed);
           } catch {
             reject(
               new ServiceUnavailableError(
-                stderr.trim() || `Sandbox exited unexpectedly with code ${code}`,
+                stderr || `Sandbox exited unexpectedly with code ${code}`,
                 'SANDBOX_ERROR'
               )
             );
@@ -256,6 +334,13 @@ export class SandboxRunner {
     const lang = language.toLowerCase();
     const isCpp = lang === 'cpp' || lang === 'c++' || lang === 'c' || lang.includes('g++');
     const wallTimeout = (isCpp ? 15000 : 0) + timeLimitMs + 4000;
+    if (process.env.SANDBOX_WORKER_URL && !process.env.IS_SANDBOX_WORKER) {
+      return this.callRemoteWorker(
+        '/execute-single',
+        { language, code, input, timeLimitMs },
+        wallTimeout + 3000
+      );
+    }
     const raw = await this.invokeContainer({ lang, code, input, timeoutMs: timeLimitMs }, wallTimeout);
 
     if (raw.memoryLimit) {
@@ -318,6 +403,13 @@ export class SandboxRunner {
     const lang = language.toLowerCase();
     const isCpp = lang === 'cpp' || lang === 'c++' || lang === 'c' || lang.includes('g++');
     const wallTimeout = (isCpp ? 15000 : 0) + timeLimitMs * Math.max(1, testCases.length) + 5000;
+    if (process.env.SANDBOX_WORKER_URL && !process.env.IS_SANDBOX_WORKER) {
+      return this.callRemoteWorker(
+        '/evaluate-batch',
+        { language, code, testCases, timeLimitMs },
+        wallTimeout + 3000
+      );
+    }
     const raw = await this.invokeContainer(
       { lang, code, cases: testCases, timeoutMs: timeLimitMs },
       wallTimeout

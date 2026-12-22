@@ -43,8 +43,16 @@ describe('DevOps & Production Infrastructure Integrity Tests', () => {
     const serverContent = fs.readFileSync(serverDockerPath, 'utf-8');
     expect(serverContent).toContain('FROM node:20-alpine AS builder');
     expect(serverContent).toContain('FROM node:20-slim AS runner');
-    expect(serverContent).toContain('python3');
-    expect(serverContent).toContain('gcc');
+    expect(serverContent).toContain('FROM node:20-slim AS worker');
+    // API runner image must NOT install compilers/interpreters (ignore comment lines)
+    const apiStage = serverContent
+      .split('FROM node:20-slim AS worker')[0]
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n');
+    expect(apiStage).not.toContain('python3');
+    expect(apiStage).not.toContain('gcc');
+    expect(apiStage).toContain('curl');
 
     const clientContent = fs.readFileSync(clientDockerPath, 'utf-8');
     expect(clientContent).toContain('FROM node:20-alpine AS builder');

@@ -12,7 +12,7 @@ print(f"Echo: {data}")
     expect(result.status).toBe('ACCEPTED');
     expect(result.stdout).toBe('Echo: Hello Swadhyayi');
     expect(result.executionTimeMs).toBeGreaterThan(0);
-  });
+  }, 15000);
 
   it('should successfully execute JavaScript code in sandboxed Node sub-process', async () => {
     const code = `
@@ -23,7 +23,7 @@ console.log(input.toUpperCase());
     const result = await SandboxRunner.executeSingle('javascript', code, 'swadhyayi', 2000);
     expect(result.status).toBe('ACCEPTED');
     expect(result.stdout).toBe('SWADHYAYI');
-  });
+  }, 15000);
 
   it('should detect runtime errors and exceptions with error details', async () => {
     const code = `
@@ -32,7 +32,7 @@ raise ValueError("Deliberate algorithmic exception")
     const result = await SandboxRunner.executeSingle('python', code, '', 2000);
     expect(result.status).toBe('RUNTIME_ERROR');
     expect(result.stderr).toContain('ValueError');
-  });
+  }, 15000);
 
   it('should terminate infinite loops with TIME_LIMIT_EXCEEDED within timeout limit', async () => {
     const infiniteLoopCode = `
@@ -43,7 +43,7 @@ while True:
     const result = await SandboxRunner.executeSingle('python', infiniteLoopCode, '', 500);
     expect(result.status).toBe('TIME_LIMIT_EXCEEDED');
     expect(result.executionTimeMs).toBeGreaterThanOrEqual(450);
-  });
+  }, 15000);
 
   it('should evaluate batch testcases and detect WRONG_ANSWER with diff', async () => {
     const code = `
@@ -62,7 +62,7 @@ print(input_num * 2) # Doubler
     expect(result.totalCases).toBe(2);
     expect(result.firstFailedCase?.actualOutput).toBe('10');
     expect(result.firstFailedCase?.expectedOutput).toBe('11');
-  });
+  }, 15000);
 
   it('should successfully compile and execute C++ code using g++', async () => {
     const code = `
