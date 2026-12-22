@@ -146,7 +146,7 @@ export const seedDatabase = async () => {
         aptitudeTestsTaken: 22,
         aptitudeScore: 600,
         globalRank: 112,
-        institutionRank: 4,
+        institutionRank: 2,
         currentStreak: 18,
         longestStreak: 25,
         lastActiveDate: new Date(),
@@ -186,14 +186,14 @@ export const seedDatabase = async () => {
       },
     });
 
-    // Also maintain student@nit.ac.in as default student alias for compatibility
+    // Also maintain student@nit.ac.in as default student alias (distinct persona & accurate rank)
     await User.create({
       institutionId: institution._id,
       email: 'student@nit.ac.in',
       passwordHash: commonPasswordHash,
       role: 'STUDENT',
-      firstName: 'Aarav',
-      lastName: 'Patel',
+      firstName: 'Rohan',
+      lastName: 'Mehta',
       rollNumber: 'U23CS001',
       departmentId: deptCSE._id,
       batchId: batch2027._id,
@@ -202,19 +202,19 @@ export const seedDatabase = async () => {
       profile: {
         skills: ['C++', 'Python', 'React', 'Node.js', 'DSA'],
         targetDomain: 'Full Stack MERN Developer',
-        cgpa: 8.65,
+        cgpa: 8.2,
       },
       metrics: {
-        codingProblemsSolved: 68,
-        codingScore: 1850,
-        aptitudeTestsTaken: 22,
-        aptitudeScore: 600,
-        globalRank: 112,
-        institutionRank: 4,
-        currentStreak: 18,
-        longestStreak: 25,
+        codingProblemsSolved: 54,
+        codingScore: 1550,
+        aptitudeTestsTaken: 18,
+        aptitudeScore: 550,
+        globalRank: 184,
+        institutionRank: 3,
+        currentStreak: 12,
+        longestStreak: 20,
         lastActiveDate: new Date(),
-        totalPoints: 2450,
+        totalPoints: 2100,
       },
     });
 

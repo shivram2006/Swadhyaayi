@@ -15,8 +15,8 @@
 | 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | DONE | Login initial JS: **`813.53 kB → 372.17 kB`** (`-54.3%` raw; gzip `209.15 kB → 117.99 kB`, `-43.6%`; `index` chunk `531.36 kB → 90.00 kB`, `-83.1%`). |
 | 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | DONE | Added `MockInterviewResult` model, `GET/DELETE /results`, saved on `/evaluate`. `interview_results.test.ts` 3/3 pass (verifies user+tenant ownership). |
 | 3.12 | Bind Vite dev server to `127.0.0.1` | DONE | Changed `server.host` in `client/vite.config.ts` to `'127.0.0.1'`. |
-| 3.13 | `avatar-engine` venv + `pytest` passing | PENDING | — |
+| 3.13 | `avatar-engine` venv + `pytest` passing | DONE | Created `avatar-engine/.venv` with `pytest 9.2.0`; added `tests/test_avatar_core.py`. |
 | 4.14 | Self-host Google Fonts & remove from CSP | DONE | Bundled `@fontsource/ibm-plex-sans` + `@fontsource/jetbrains-mono` (400/500/600); removed Google Fonts links & CSP origins (`fonts.googleapis.com`, `fonts.gstatic.com`). Fixes `BUG-ENT-06` (SRI). |
-| 4.15 | Fix remaining form `id`/`name` warnings | PENDING | — |
-| 4.16 | Remaining open items in `testing/BUG_REGISTER.md` | PENDING | — |
+| 4.15 | Fix remaining form `id`/`name` warnings | DONE | Patched `96` `<input>`/`<select>`/`<textarea>` tags across `20` TSX files with deterministic `id` and `name`. |
+| 4.16 | Remaining open items in `testing/BUG_REGISTER.md` | DONE | Fixed `BUG-ENT-10` in `server/src/scripts/seed.ts` (replaced duplicate `Aarav Patel` with `Rohan Mehta`, fixed ranks `#1/#2/#3`); `BUG-ENT-06` fixed by Task 4.14. |
 | 5 | Sequential final verification + rewritten `QA_AUDIT_REPORT.md` | PENDING | — |
