@@ -12,7 +12,7 @@
 | 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` backup & delete (Atlas) | DONE | Confirmed `institutionId: 6b0537be3583bf14f57698d7` has no `Institution` doc (`subId: 6b06be43228945adab7a8c40`). Exported to git-ignored `backups/orphan_sub_6b0537be3583bf14f57698d7.backup.json` and deleted `1` record. |
 | 2.8 | Demo login absent from prod `dist/` | DONE | Rebuilt `client/dist/`; grep for `Password@123`, `student1@nit.ac.in`, `Demo quick-login` returned `0` matches (`DIST_CLEAN_NO_DEMO_CREDS`). |
 | 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | DONE | Removed all `localStorage` tokens from `AuthContext.tsx`; refresh token HttpOnly cookie-only (`path: /api/v1/auth`, `sameSite: lax`, `secure` in prod) + double-submit `X-CSRF-Token` verified timing-safely. `auth_cookie_csrf.test.ts` 4/4 + `api_auth_rbac.test.ts` 9/9 pass. |
-| 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | PENDING | — |
+| 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | DONE | Login initial JS: **`813.53 kB → 372.17 kB`** (`-54.3%` raw; gzip `209.15 kB → 117.99 kB`, `-43.6%`; `index` chunk `531.36 kB → 90.00 kB`, `-83.1%`). |
 | 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | PENDING | — |
 | 3.12 | Bind Vite dev server to `127.0.0.1` | PENDING | — |
 | 3.13 | `avatar-engine` venv + `pytest` passing | PENDING | — |
