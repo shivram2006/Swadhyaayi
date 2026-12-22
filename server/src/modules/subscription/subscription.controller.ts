@@ -210,7 +210,7 @@ export class SubscriptionController {
           subscriptionPlan: rawPlan,
           subscribedAt: new Date(),
         },
-        { new: true }
+        { returnDocument: 'after' }
       ).select('isSubscribed subscriptionPlan subscribedAt');
 
       sendSuccess(res, {

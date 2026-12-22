@@ -1,4 +1,13 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { getTenantContext } from '../../core/context/tenantContext';
+
+function applyTenantFilter(this: any) {
+  if (this.getOptions()?.bypassTenantFilter) return;
+  const context = getTenantContext();
+  if (context?.tenantId && !context?.isSuperAdmin) {
+    this.where({ institutionId: new Types.ObjectId(context.tenantId) });
+  }
+}
 
 export interface IMockInterviewQuestionFeedback {
   index: number;
@@ -66,6 +75,9 @@ const MockInterviewResultSchema = new Schema<IMockInterviewResult>(
 );
 
 MockInterviewResultSchema.index({ userId: 1, institutionId: 1, createdAt: -1 });
+MockInterviewResultSchema.pre('find', applyTenantFilter);
+MockInterviewResultSchema.pre('findOne', applyTenantFilter);
+MockInterviewResultSchema.pre('countDocuments', applyTenantFilter);
 
 export const MockInterviewResult = model<IMockInterviewResult>(
   'MockInterviewResult',

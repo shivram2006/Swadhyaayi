@@ -16,7 +16,7 @@ export const seedAllRoadmaps = async () => {
     await Roadmap.findOneAndUpdate(
       { slug: roadmap.slug },
       { $set: roadmap },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   }
   console.log(`[SEED] Pre-seeded all ${ALL_19_ROADMAPS.length} structured beginner-to-pro Career Roadmaps.`);

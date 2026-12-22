@@ -64,7 +64,7 @@ export const LoginPage: React.FC = () => {
         <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#19191b] border border-white/[0.08] text-[#ededed] mb-4">
           <GraduationCap className="w-5 h-5" strokeWidth={1.5} />
         </div>
-        <h2 className="text-2xl font-medium text-[#ededed] tracking-tight">Swadhyayi</h2>
+        <h1 className="text-2xl font-medium text-[#ededed] tracking-tight">Swadhyayi</h1>
         <p className="mt-1.5 text-sm text-[#a1a1a6]">
           University &amp; college placement preparation workspace
         </p>

@@ -363,7 +363,7 @@ export class StudentService {
     const student = await User.findOneAndUpdate(
       { _id: new Types.ObjectId(studentId), institutionId: new Types.ObjectId(tenantId) },
       { status },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-passwordHash -refreshTokenHash');
 
     if (!student) throw new NotFoundError('Student not found');

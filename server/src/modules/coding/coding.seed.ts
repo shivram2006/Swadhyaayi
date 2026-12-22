@@ -530,7 +530,7 @@ public class Solution {
   const allProblems = Array.from(problemMap.values());
 
   for (const prob of allProblems) {
-    await QuestionCoding.findOneAndUpdate({ slug: prob.slug }, prob, { upsert: true, new: true });
+    await QuestionCoding.findOneAndUpdate({ slug: prob.slug }, prob, { upsert: true, returnDocument: 'after' });
   }
 
   await seedEasyPractice100();

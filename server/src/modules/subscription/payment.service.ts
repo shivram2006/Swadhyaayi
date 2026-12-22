@@ -206,7 +206,7 @@ export class PaymentService {
     const updated = await PaymentOrder.findOneAndUpdate(
       { razorpayOrderId: orderId, status: { $ne: 'PAID' } },
       { $set: { status: 'PAID', razorpayPaymentId: paymentId, verifiedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updated) {

@@ -80,6 +80,6 @@ export async function seedDemoAssessments(): Promise<void> {
         },
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }

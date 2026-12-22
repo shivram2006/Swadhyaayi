@@ -212,7 +212,7 @@ export class TenantService {
         role: 'FACULTY',
       },
       { $set: { assignedCohorts: Array.from(uniqueMap.values()) } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('firstName lastName email assignedCohorts');
 
     if (!updated) {
