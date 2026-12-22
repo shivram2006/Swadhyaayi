@@ -3,6 +3,7 @@ import { CodingController } from './coding.controller';
 import { authenticateToken } from '../../core/middleware/authMiddleware';
 import { requireRoles } from '../../core/middleware/rbacMiddleware';
 import { validateRequest } from '../../core/middleware/validateRequest';
+import { codeExecLimiter } from '../../core/middleware/rateLimiters';
 import {
   getQuestionsQuerySchema,
   runCodeSchema,
@@ -21,10 +22,10 @@ codingRouter.get('/', validateRequest(getQuestionsQuerySchema), CodingController
 codingRouter.get('/:slug', CodingController.getQuestionBySlug);
 
 // Run code against sample test cases / custom input
-codingRouter.post('/run', validateRequest(runCodeSchema), CodingController.runCode);
+codingRouter.post('/run', codeExecLimiter, validateRequest(runCodeSchema), CodingController.runCode);
 
 // Submit code against hidden test cases
-codingRouter.post('/submit', validateRequest(submitCodeSchema), CodingController.submitCode);
+codingRouter.post('/submit', codeExecLimiter, validateRequest(submitCodeSchema), CodingController.submitCode);
 
 // Past submissions for a question
 codingRouter.get('/:questionId/submissions', CodingController.getSubmissions);

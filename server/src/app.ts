@@ -18,6 +18,7 @@ import { opportunityRouter, applicationRouter } from './modules/opportunity/oppo
 import subscriptionRouter from './modules/subscription/subscription.routes';
 import { interviewRouter } from './modules/interview/interview.routes';
 import { errorHandler } from './core/middleware/errorHandler';
+import { apiLimiter } from './core/middleware/rateLimiters';
 import { sendSuccess } from './core/utils/response';
 import { NotFoundError } from './core/utils/appError';
 
@@ -40,7 +41,8 @@ export const createApp = (): Application => {
     })
   );
 
-  // Rate limiters temporarily removed for max-RPS benchmarking (restore before production!)
+  // Redis-backed rate limiting (bypassed only when LOAD_TEST=true AND NODE_ENV !== 'production')
+  app.use('/api/v1', apiLimiter);
 
   // Core Parsers & Compression (capture raw body for HMAC webhook verification)
   app.use(compression());

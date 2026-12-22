@@ -8,7 +8,7 @@
 | 1.3 | Failing server tests (`assessment_ecosystem`, `sandbox_runner`, `codingJudge`) | DONE (Docker exec tests blocked) | `assessment_ecosystem` 10/10 pass (fixed stale cohort mocks, kept prod cohort scoping); `subscription_ecosystem` 8/8 pass; 26/26 non-Docker Vitest files (153/153 tests) pass. `sandbox_runner.test.ts` & 1/8 of `codingJudge.test.js` need live Docker (logged in `BLOCKED.md`). |
 | 2.4 | Real Razorpay order & raw-body HMAC webhook flow | DONE (live keys pending user env) | Server-calculated pricing, `PaymentOrder` + `WebhookEvent` idempotency, raw-body `timingSafeEqual` HMAC, prod `402` lockout. `payment_razorpay.test.ts` 7/7 + `subscription_ecosystem.test.ts` 8/8. Env names in `.env.example`. |
 | 2.5 | Strict CSP on `client/public/_headers` & `client/vercel.json` | DONE | Added strict CSP (plus dev/preview headers in `vite.config.ts`); retained `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`. Google Fonts origins removed in Task 4.14. |
-| 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass) | PENDING | — |
+| 2.6 | Redis-backed rate limiting (user/IP key, `trust proxy`, `LOAD_TEST` bypass) | DONE | `rate-limit-redis@4.2.1` + `ioredis`; separate `api` (300/15m), `auth` (10/15m), `codeexec` (20/m); `RATE_LIMIT_FAIL_CLOSED` documented; `LOAD_TEST=true` strictly ignored in `production`. `rate_limiters.test.ts` 3/3 pass. |
 | 2.7 | Orphaned subscription `6b0537be3583bf14f57698d7` backup & delete (Atlas) | PENDING | — |
 | 2.8 | Demo login absent from prod `dist/` | PENDING | — |
 | 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | PENDING | — |
