@@ -2,8 +2,8 @@
 
 | Phase | Task | Status | Proof / Commit |
 |---|---|---|---|
-| 0 | Setup branch, tools, docker-compose.dev.yml & baseline | IN_PROGRESS | — |
-| 1.1 | Docker Sandbox isolation (`SandboxRunner`) | PENDING | — |
+| 0 | Setup branch, tools, docker-compose.dev.yml & baseline | DONE (Docker blocked) | Commit `2a6d160`; Docker/WSL2 logged in `BLOCKED.md` |
+| 1.1 | Docker Sandbox isolation (`SandboxRunner`) | DONE (Live attacks blocked by Docker) | `tsc` pass; `sandbox_isolation.test.ts` 3/3 pass; live Docker attack suite blocked until Docker Desktop installed |
 | 1.2 | Vulnerable packages (`mongoose`, `mongodb`, `zod`, `vitest`, `tinypool`) | PENDING | — |
 | 1.3 | Failing server tests (`assessment_ecosystem`, `sandbox_runner`, `codingJudge`) | PENDING | — |
 | 2.4 | Real Razorpay order & raw-body HMAC webhook flow | PENDING | — |

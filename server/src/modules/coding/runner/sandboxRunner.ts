@@ -1,412 +1,427 @@
 import { spawn, spawnSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
+import crypto from 'crypto';
 import { ExecutionResult, ITestCaseInput, BatchEvaluationResult } from './codeRunner.types';
 import { TestCaseComparator } from './testCaseComparator';
+import { ServiceUnavailableError } from '../../../core/utils/appError';
 
+const MAX_STDOUT_BYTES = 64 * 1024; // 64 KB
+const MAX_STDERR_BYTES = 32 * 1024; // 32 KB
+const DEFAULT_IMAGE = process.env.SANDBOX_DOCKER_IMAGE || 'swadhyayi-sandbox:1.0';
+const MAX_CONCURRENCY = Math.max(1, parseInt(process.env.SANDBOX_MAX_CONCURRENCY || '4', 10));
+const MAX_QUEUE = Math.max(1, parseInt(process.env.SANDBOX_MAX_QUEUE || '32', 10));
+
+/**
+ * Tiny bootstrap executed inside the disposable Docker container.
+ * Reads a JSON envelope { lang, code, input, compileOnly } from stdin, writes source
+ * strictly inside /work (tmpfs), compiles if C++, runs with capped stdout/stderr,
+ * and prints a JSON result line. Zero host mounts, zero app env vars.
+ */
+const CONTAINER_BOOTSTRAP = `
+import json, os, subprocess, sys, time
+
+payload = json.loads(sys.stdin.read())
+lang = payload["lang"]
+code = payload["code"]
+inp = payload.get("input", "")
+cases = payload.get("cases")
+timeout_s = max(0.5, float(payload.get("timeoutMs", 2000)) / 1000.0)
+
+def run_cmd(cmd, stdin_data, t_s):
+    t0 = time.monotonic()
+    try:
+        p = subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=t_s, cwd="/work")
+        ms = int((time.monotonic() - t0) * 1000)
+        return {"exit": p.returncode, "out": p.stdout[:65536], "err": p.stderr[:32768], "ms": ms, "tle": False}
+    except subprocess.TimeoutExpired:
+        return {"exit": -1, "out": "", "err": "Time Limit Exceeded", "ms": int(t_s * 1000), "tle": True}
+
+if lang in ("python", "py"):
+    src = "/work/solution.py"
+    open(src, "w", encoding="utf-8").write(code)
+    cmd = ["python3", src]
+elif lang in ("javascript", "js", "node"):
+    src = "/work/solution.js"
+    open(src, "w", encoding="utf-8").write(code)
+    cmd = ["node", "--max-old-space-size=192", src]
+elif lang in ("cpp", "c++", "c") or "g++" in lang:
+    src = "/work/solution.cpp"
+    exe = "/work/solution"
+    wrapped = code if "<bits/stdc++.h>" in code else "#include <bits/stdc++.h>\\nusing namespace std;\\n" + code
+    open(src, "w", encoding="utf-8").write(wrapped)
+    comp = run_cmd(["g++", "-O2", "-std=c++17", src, "-o", exe], "", 15.0)
+    if comp["exit"] != 0:
+        print(json.dumps({"compileError": comp["err"] or "Compilation failed"}))
+        sys.exit(0)
+    cmd = [exe]
+else:
+    print(json.dumps({"compileError": f"Unsupported language: {lang}"}))
+    sys.exit(0)
+
+if cases is None:
+    print(json.dumps({"single": run_cmd(cmd, inp, timeout_s)}))
+else:
+    results = []
+    for tc in cases:
+        r = run_cmd(cmd, tc.get("input", ""), timeout_s)
+        results.append(r)
+        if r["tle"] or r["exit"] != 0:
+            break
+    print(json.dumps({"batch": results}))
+`;
+
+/**
+ * Hardened Docker-only student code sandbox.
+ * NEVER falls back to executing untrusted code on the host OS.
+ */
 export class SandboxRunner {
-  private static cachedGppPath: string | null | undefined = undefined;
+  private static activeRuns = 0;
+  private static waitQueue: Array<() => void> = [];
+  private static cachedDockerOk: boolean | null = null;
 
-  private static findGpp(): string | null {
-    if (this.cachedGppPath !== undefined) {
-      return this.cachedGppPath;
+  public static resetDockerCache(): void {
+    this.cachedDockerOk = null;
+  }
+
+  public static isDockerAvailable(): boolean {
+    if (this.cachedDockerOk !== null) return this.cachedDockerOk;
+    try {
+      const check = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+        stdio: 'pipe',
+        timeout: 4000,
+      });
+      this.cachedDockerOk = check.status === 0;
+    } catch {
+      this.cachedDockerOk = false;
     }
+    return this.cachedDockerOk;
+  }
+
+  public static buildDockerArgs(containerName: string, image: string = DEFAULT_IMAGE): string[] {
+    return [
+      'run',
+      '--rm',
+      '-i',
+      '--name',
+      containerName,
+      '--network=none',
+      '--user=10001:10001',
+      '--read-only',
+      '--tmpfs',
+      '/work:rw,exec,nosuid,nodev,size=64m',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--memory=256m',
+      '--memory-swap=256m',
+      '--cpus=0.5',
+      '--pids-limit=64',
+      image,
+      'python3',
+      '-c',
+      CONTAINER_BOOTSTRAP,
+    ];
+  }
+
+  private static async acquireSlot(): Promise<void> {
+    if (this.activeRuns < MAX_CONCURRENCY) {
+      this.activeRuns += 1;
+      return;
+    }
+    if (this.waitQueue.length >= MAX_QUEUE) {
+      throw new ServiceUnavailableError(
+        'Sandbox execution queue is full. Please retry in a few seconds.',
+        'SANDBOX_QUEUE_FULL'
+      );
+    }
+    await new Promise<void>((resolve) => this.waitQueue.push(resolve));
+    this.activeRuns += 1;
+  }
+
+  private static releaseSlot(): void {
+    this.activeRuns = Math.max(0, this.activeRuns - 1);
+    const next = this.waitQueue.shift();
+    if (next) next();
+  }
+
+  private static minimalDockerEnv(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH || '' };
+    if (process.platform === 'win32') {
+      env.SystemRoot = process.env.SystemRoot || 'C:\\Windows';
+      env.USERPROFILE = process.env.USERPROFILE || '';
+      env.LOCALAPPDATA = process.env.LOCALAPPDATA || '';
+    }
+    return env;
+  }
+
+  private static async invokeContainer(
+    payload: Record<string, any>,
+    wallTimeoutMs: number
+  ): Promise<any> {
+    if (!this.isDockerAvailable()) {
+      throw new ServiceUnavailableError(
+        'Code execution sandbox (Docker) is currently unavailable. Host execution is disabled for security.',
+        'SANDBOX_UNAVAILABLE'
+      );
+    }
+
+    await this.acquireSlot();
+    const containerName = `sw-sbx-${crypto.randomBytes(6).toString('hex')}`;
+    const args = this.buildDockerArgs(containerName);
 
     try {
-      const check = spawnSync('g++', ['--version'], { stdio: 'pipe' });
-      if (check.status === 0) {
-        this.cachedGppPath = 'g++';
-        return 'g++';
-      }
-    } catch {}
+      return await new Promise<any>((resolve, reject) => {
+        let stdout = '';
+        let stderr = '';
+        let settled = false;
 
-    const localAppData = process.env.LOCALAPPDATA || '';
-    const userProfile = process.env.USERPROFILE || '';
-    const candidatePaths = [
-      path.join(
-        localAppData,
-        'Microsoft',
-        'WinGet',
-        'Packages',
-        'BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe',
-        'mingw64',
-        'bin',
-        'g++.exe'
-      ),
-      path.join(userProfile, 'scoop', 'apps', 'gcc', 'current', 'bin', 'g++.exe'),
-      'C:\\mingw64\\bin\\g++.exe',
-      'C:\\msys64\\ucrt64\\bin\\g++.exe',
-      'C:\\msys64\\mingw64\\bin\\g++.exe',
-      'C:\\MinGW\\bin\\g++.exe',
-    ];
-
-    for (const cand of candidatePaths) {
-      if (fs.existsSync(cand)) {
-        this.cachedGppPath = cand;
-        return cand;
-      }
-    }
-
-    const packagesDir = path.join(localAppData, 'Microsoft', 'WinGet', 'Packages');
-    if (fs.existsSync(packagesDir)) {
-      try {
-        const entries = fs.readdirSync(packagesDir);
-        for (const entry of entries) {
-          if (entry.toLowerCase().includes('winlibs') || entry.toLowerCase().includes('mingw')) {
-            const nested = path.join(packagesDir, entry, 'mingw64', 'bin', 'g++.exe');
-            if (fs.existsSync(nested)) {
-              this.cachedGppPath = nested;
-              return nested;
-            }
-          }
-        }
-      } catch {}
-    }
-
-    this.cachedGppPath = null;
-    return null;
-  }
-
-  private static getTempDir(): string {
-    const dir = path.join(os.tmpdir(), 'swadhyayi_runner', Math.random().toString(36).substring(2, 10));
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
-  }
-
-  private static buildSafeEnv(extraPath: string): NodeJS.ProcessEnv {
-    // Allowlist minimal OS vars ONLY — never leak MONGO_URI, JWT secrets, or server env vars
-    const runtimePath = extraPath
-      ? extraPath + path.delimiter + (process.env.PATH || '')
-      : process.env.PATH || '';
-    const safeEnv: NodeJS.ProcessEnv = {
-      PATH: runtimePath,
-      HOME: os.tmpdir(),
-      TMP: os.tmpdir(),
-      TEMP: os.tmpdir(),
-      LANG: 'C.UTF-8',
-      PYTHONUNBUFFERED: '1',
-      NODE_OPTIONS: '',
-    };
-    if (process.platform === 'win32') {
-      safeEnv.SystemRoot = process.env.SystemRoot || 'C:\\Windows';
-      safeEnv.ComSpec = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
-      safeEnv.PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
-    }
-    return safeEnv;
-  }
-
-  private static prepareProgram(
-    tempDir: string,
-    language: string,
-    code: string
-  ): { command: string; args: string[]; extraPath: string } | { errorResult: ExecutionResult } {
-    const lang = language.toLowerCase();
-
-    if (lang === 'python' || lang === 'py') {
-      const scriptFile = path.join(tempDir, 'solution.py');
-      fs.writeFileSync(scriptFile, code, 'utf-8');
-      return { command: 'python', args: [scriptFile], extraPath: '' };
-    }
-
-    if (lang === 'javascript' || lang === 'js' || lang === 'node') {
-      const scriptFile = path.join(tempDir, 'solution.js');
-      fs.writeFileSync(scriptFile, code, 'utf-8');
-      return { command: 'node', args: ['--max-old-space-size=256', scriptFile], extraPath: '' };
-    }
-
-    if (lang === 'cpp' || lang === 'c++' || lang === 'c' || lang.includes('g++')) {
-      const gppPath = this.findGpp();
-      if (!gppPath) {
-        return {
-          errorResult: {
-            status: 'COMPILATION_ERROR',
-            stdout: '',
-            stderr: 'C++ compiler (g++) is not available on this server environment. Please select Python or JavaScript to test your code.',
-            executionTimeMs: 0,
-            memoryUsedKb: 0,
-            errorLog: 'C++ compiler (g++) not found.',
-          },
-        };
-      }
-
-      const extraPath = path.dirname(gppPath);
-      const srcFile = path.join(tempDir, 'solution.cpp');
-      const exeFile = path.join(tempDir, os.platform() === 'win32' ? 'solution.exe' : 'solution');
-      const cppSource = code.includes('<bits/stdc++.h>')
-        ? code
-        : `#include <bits/stdc++.h>\nusing namespace std;\n${code}`;
-      fs.writeFileSync(srcFile, cppSource, 'utf-8');
-
-      const compileProc = spawnSync(gppPath, ['-O2', '-std=c++17', srcFile, '-o', exeFile], {
-        cwd: tempDir,
-        timeout: 15000,
-        stdio: 'pipe',
-        env: this.buildSafeEnv(extraPath),
-      });
-
-      if (compileProc.status !== 0) {
-        const compErr = compileProc.stderr?.toString() || 'Compilation failed';
-        return {
-          errorResult: {
-            status: 'COMPILATION_ERROR',
-            stdout: '',
-            stderr: compErr,
-            executionTimeMs: 0,
-            memoryUsedKb: 0,
-            errorLog: compErr.trim(),
-          },
-        };
-      }
-
-      return { command: exeFile, args: [], extraPath };
-    }
-
-    return {
-      errorResult: {
-        status: 'COMPILATION_ERROR',
-        stdout: '',
-        stderr: `Language '${language}' execution environment is currently not available. Please choose Python, JavaScript, or C++.`,
-        executionTimeMs: 0,
-        memoryUsedKb: 0,
-        errorLog: `Unsupported or unconfigured compiler for ${language}`,
-      },
-    };
-  }
-
-  private static runPrepared(
-    command: string,
-    args: string[],
-    tempDir: string,
-    extraPath: string,
-    input: string,
-    timeLimitMs: number
-  ): Promise<ExecutionResult> {
-    const startTime = Date.now();
-
-    return new Promise<ExecutionResult>((resolve) => {
-      let isTimedOut = false;
-      let stdout = '';
-      let stderr = '';
-
-      const runtimePath = extraPath
-        ? extraPath + path.delimiter + (process.env.PATH || '')
-        : process.env.PATH;
-
-      const proc = spawn(command, args, {
-        cwd: tempDir,
-        env: this.buildSafeEnv(extraPath),
-        stdio: ['pipe', 'pipe', 'pipe'],
-      });
-
-      const timer = setTimeout(() => {
-        isTimedOut = true;
-        try {
-          proc.kill('SIGKILL');
-        } catch {}
-        resolve({
-          status: 'TIME_LIMIT_EXCEEDED',
-          stdout: '',
-          stderr: 'Time Limit Exceeded (CPU execution timeout)',
-          executionTimeMs: timeLimitMs,
-          memoryUsedKb: 256 * 1024,
-          errorLog: `Execution exceeded wall clock limit of ${timeLimitMs}ms`,
+        const proc = spawn('docker', args, {
+          env: this.minimalDockerEnv(),
+          stdio: ['pipe', 'pipe', 'pipe'],
         });
-      }, timeLimitMs);
 
-      proc.stdout.on('data', (data) => {
-        if (stdout.length < 500000) stdout += data.toString();
-      });
+        const killContainer = () => {
+          try {
+            spawn('docker', ['kill', containerName], {
+              env: this.minimalDockerEnv(),
+              stdio: 'ignore',
+            });
+          } catch {}
+          try {
+            proc.kill('SIGKILL');
+          } catch {}
+        };
 
-      proc.stderr.on('data', (data) => {
-        if (stderr.length < 50000) stderr += data.toString();
-      });
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          killContainer();
+          resolve({ single: { exit: -1, out: '', err: 'Time Limit Exceeded', ms: wallTimeoutMs, tle: true } });
+        }, wallTimeoutMs);
 
-      if (input) {
+        proc.stdout.on('data', (chunk) => {
+          if (stdout.length < MAX_STDOUT_BYTES) stdout += chunk.toString();
+        });
+        proc.stderr.on('data', (chunk) => {
+          if (stderr.length < MAX_STDERR_BYTES) stderr += chunk.toString();
+        });
+
+        proc.on('error', (err) => {
+          clearTimeout(timer);
+          if (settled) return;
+          settled = true;
+          reject(
+            new ServiceUnavailableError(
+              `Sandbox container failed to launch: ${err.message}`,
+              'SANDBOX_UNAVAILABLE'
+            )
+          );
+        });
+
+        proc.on('close', (code) => {
+          clearTimeout(timer);
+          if (settled) return;
+          settled = true;
+          if (code === 137) {
+            resolve({ memoryLimit: true, err: 'Memory Limit Exceeded (OOM killed)' });
+            return;
+          }
+          try {
+            const parsed = JSON.parse(stdout.trim());
+            resolve(parsed);
+          } catch {
+            reject(
+              new ServiceUnavailableError(
+                stderr.trim() || `Sandbox exited unexpectedly with code ${code}`,
+                'SANDBOX_ERROR'
+              )
+            );
+          }
+        });
+
         try {
-          proc.stdin.write(input);
+          proc.stdin.write(JSON.stringify(payload));
           proc.stdin.end();
         } catch {}
-      } else {
-        proc.stdin.end();
-      }
-
-      proc.on('close', (exitCode) => {
-        clearTimeout(timer);
-        if (isTimedOut) return;
-
-        const executionTimeMs = Date.now() - startTime;
-
-        if (exitCode !== 0) {
-          resolve({
-            status: stderr.includes('SyntaxError') ? 'COMPILATION_ERROR' : 'RUNTIME_ERROR',
-            stdout,
-            stderr,
-            executionTimeMs,
-            memoryUsedKb: 16000,
-            errorLog: stderr.trim() || `Process exited with error code ${exitCode}`,
-          });
-          return;
-        }
-
-        resolve({
-          status: 'ACCEPTED',
-          stdout: stdout.trim(),
-          stderr: stderr.trim(),
-          executionTimeMs,
-          memoryUsedKb: 14000,
-        });
       });
-
-      proc.on('error', (err) => {
-        clearTimeout(timer);
-        resolve({
-          status: 'RUNTIME_ERROR',
-          stdout: '',
-          stderr: err.message,
-          executionTimeMs: 0,
-          memoryUsedKb: 0,
-          errorLog: err.message,
-        });
-      });
-    });
+    } finally {
+      this.releaseSlot();
+    }
   }
 
-  /**
-   * Executes code in an isolated sub-process with strict wall-clock timeout and memory cap.
-   */
   static async executeSingle(
     language: string,
     code: string,
     input: string,
     timeLimitMs: number = 2000
   ): Promise<ExecutionResult> {
-    const tempDir = this.getTempDir();
-    try {
-      const prep = this.prepareProgram(tempDir, language, code);
-      if ('errorResult' in prep) {
-        return prep.errorResult;
-      }
-      return await this.runPrepared(prep.command, prep.args, tempDir, prep.extraPath, input, timeLimitMs);
-    } finally {
-      try {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      } catch {}
+    const lang = language.toLowerCase();
+    const isCpp = lang === 'cpp' || lang === 'c++' || lang === 'c' || lang.includes('g++');
+    const wallTimeout = (isCpp ? 15000 : 0) + timeLimitMs + 4000;
+    const raw = await this.invokeContainer({ lang, code, input, timeoutMs: timeLimitMs }, wallTimeout);
+
+    if (raw.memoryLimit) {
+      return {
+        status: 'MEMORY_LIMIT_EXCEEDED',
+        stdout: '',
+        stderr: raw.err,
+        executionTimeMs: timeLimitMs,
+        memoryUsedKb: 256 * 1024,
+        errorLog: raw.err,
+      };
     }
+    if (raw.compileError) {
+      return {
+        status: 'COMPILATION_ERROR',
+        stdout: '',
+        stderr: raw.compileError,
+        executionTimeMs: 0,
+        memoryUsedKb: 0,
+        errorLog: raw.compileError,
+      };
+    }
+
+    const r = raw.single || { exit: -1, out: '', err: 'Empty sandbox response', ms: 0, tle: false };
+    if (r.tle) {
+      return {
+        status: 'TIME_LIMIT_EXCEEDED',
+        stdout: '',
+        stderr: 'Time Limit Exceeded',
+        executionTimeMs: timeLimitMs,
+        memoryUsedKb: 0,
+        errorLog: 'Execution exceeded wall clock timeout',
+      };
+    }
+    if (r.exit !== 0) {
+      return {
+        status: (r.err || '').includes('SyntaxError') ? 'COMPILATION_ERROR' : 'RUNTIME_ERROR',
+        stdout: r.out || '',
+        stderr: r.err || '',
+        executionTimeMs: r.ms || 0,
+        memoryUsedKb: 0,
+        errorLog: (r.err || '').trim() || `Exited with code ${r.exit}`,
+      };
+    }
+    return {
+      status: 'ACCEPTED',
+      stdout: (r.out || '').trim(),
+      stderr: (r.err || '').trim(),
+      executionTimeMs: r.ms || 0,
+      memoryUsedKb: 0,
+    };
   }
 
-  /**
-   * Compiles once and evaluates code against multiple test cases, returning batch verdict.
-   */
   static async evaluateBatch(
     language: string,
     code: string,
     testCases: ITestCaseInput[],
     timeLimitMs: number = 2000
   ): Promise<BatchEvaluationResult> {
-    const tempDir = this.getTempDir();
+    const lang = language.toLowerCase();
+    const isCpp = lang === 'cpp' || lang === 'c++' || lang === 'c' || lang.includes('g++');
+    const wallTimeout = (isCpp ? 15000 : 0) + timeLimitMs * Math.max(1, testCases.length) + 5000;
+    const raw = await this.invokeContainer(
+      { lang, code, cases: testCases, timeoutMs: timeLimitMs },
+      wallTimeout
+    );
+
+    if (raw.memoryLimit) {
+      return {
+        overallStatus: 'MEMORY_LIMIT_EXCEEDED',
+        totalCases: testCases.length,
+        passedCases: 0,
+        maxExecutionTimeMs: timeLimitMs,
+        maxMemoryUsedKb: 256 * 1024,
+        firstFailedCase: {
+          caseNumber: 1,
+          input: testCases[0]?.input || '',
+          expectedOutput: testCases[0]?.expectedOutput || '',
+          actualOutput: raw.err,
+          errorLog: raw.err,
+        },
+      };
+    }
+    if (raw.compileError) {
+      return {
+        overallStatus: 'COMPILATION_ERROR',
+        totalCases: testCases.length,
+        passedCases: 0,
+        maxExecutionTimeMs: 0,
+        maxMemoryUsedKb: 0,
+        firstFailedCase: {
+          caseNumber: 1,
+          input: testCases[0]?.input || '',
+          expectedOutput: testCases[0]?.expectedOutput || '',
+          actualOutput: raw.compileError,
+          errorLog: raw.compileError,
+        },
+      };
+    }
+
+    const results: any[] = raw.batch || [];
     let passedCases = 0;
     let maxTime = 0;
-    let maxMem = 0;
 
-    try {
-      const prep = this.prepareProgram(tempDir, language, code);
-      if ('errorResult' in prep) {
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      const tc = testCases[i];
+      maxTime = Math.max(maxTime, r.ms || 0);
+
+      if (r.tle) {
         return {
-          overallStatus: prep.errorResult.status,
+          overallStatus: 'TIME_LIMIT_EXCEEDED',
           totalCases: testCases.length,
-          passedCases: 0,
-          maxExecutionTimeMs: 0,
+          passedCases,
+          maxExecutionTimeMs: maxTime,
           maxMemoryUsedKb: 0,
           firstFailedCase: {
-            caseNumber: 1,
-            input: testCases[0]?.input || '',
-            expectedOutput: testCases[0]?.expectedOutput || '',
-            actualOutput: prep.errorResult.stderr,
-            errorLog: prep.errorResult.errorLog || prep.errorResult.stderr,
+            caseNumber: i + 1,
+            input: tc.input,
+            expectedOutput: tc.expectedOutput,
+            actualOutput: 'Time Limit Exceeded',
+            errorLog: 'Execution exceeded timeout',
           },
         };
       }
-
-      for (let i = 0; i < testCases.length; i++) {
-        const tc = testCases[i];
-        const result = await this.runPrepared(
-          prep.command,
-          prep.args,
-          tempDir,
-          prep.extraPath,
-          tc.input,
-          timeLimitMs
-        );
-
-        maxTime = Math.max(maxTime, result.executionTimeMs);
-        maxMem = Math.max(maxMem, result.memoryUsedKb);
-
-        if (result.status === 'TIME_LIMIT_EXCEEDED') {
-          return {
-            overallStatus: 'TIME_LIMIT_EXCEEDED',
-            totalCases: testCases.length,
-            passedCases,
-            maxExecutionTimeMs: maxTime,
-            maxMemoryUsedKb: maxMem,
-            firstFailedCase: {
-              caseNumber: i + 1,
-              input: tc.input,
-              expectedOutput: tc.expectedOutput,
-              actualOutput: 'Time Limit Exceeded',
-              errorLog: result.errorLog,
-            },
-          };
-        }
-
-        if (result.status === 'RUNTIME_ERROR' || result.status === 'COMPILATION_ERROR') {
-          return {
-            overallStatus: result.status,
-            totalCases: testCases.length,
-            passedCases,
-            maxExecutionTimeMs: maxTime,
-            maxMemoryUsedKb: maxMem,
-            firstFailedCase: {
-              caseNumber: i + 1,
-              input: tc.input,
-              expectedOutput: tc.expectedOutput,
-              actualOutput: result.stderr,
-              errorLog: result.errorLog || result.stderr,
-            },
-          };
-        }
-
-        const isMatch = TestCaseComparator.compare(result.stdout, tc.expectedOutput);
-        if (isMatch) {
-          passedCases++;
-        } else {
-          return {
-            overallStatus: 'WRONG_ANSWER',
-            totalCases: testCases.length,
-            passedCases,
-            maxExecutionTimeMs: maxTime,
-            maxMemoryUsedKb: maxMem,
-            firstFailedCase: {
-              caseNumber: i + 1,
-              input: tc.input,
-              expectedOutput: tc.expectedOutput,
-              actualOutput: result.stdout,
-            },
-          };
-        }
+      if (r.exit !== 0) {
+        return {
+          overallStatus: (r.err || '').includes('SyntaxError') ? 'COMPILATION_ERROR' : 'RUNTIME_ERROR',
+          totalCases: testCases.length,
+          passedCases,
+          maxExecutionTimeMs: maxTime,
+          maxMemoryUsedKb: 0,
+          firstFailedCase: {
+            caseNumber: i + 1,
+            input: tc.input,
+            expectedOutput: tc.expectedOutput,
+            actualOutput: r.err || '',
+            errorLog: r.err || `Exited with code ${r.exit}`,
+          },
+        };
       }
-
-      return {
-        overallStatus: 'ACCEPTED',
-        totalCases: testCases.length,
-        passedCases,
-        maxExecutionTimeMs: maxTime,
-        maxMemoryUsedKb: maxMem,
-      };
-    } finally {
-      try {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      } catch {}
+      if (TestCaseComparator.compare((r.out || '').trim(), tc.expectedOutput)) {
+        passedCases++;
+      } else {
+        return {
+          overallStatus: 'WRONG_ANSWER',
+          totalCases: testCases.length,
+          passedCases,
+          maxExecutionTimeMs: maxTime,
+          maxMemoryUsedKb: 0,
+          firstFailedCase: {
+            caseNumber: i + 1,
+            input: tc.input,
+            expectedOutput: tc.expectedOutput,
+            actualOutput: (r.out || '').trim(),
+          },
+        };
+      }
     }
+
+    return {
+      overallStatus: passedCases === testCases.length ? 'ACCEPTED' : 'RUNTIME_ERROR',
+      totalCases: testCases.length,
+      passedCases,
+      maxExecutionTimeMs: maxTime,
+      maxMemoryUsedKb: 0,
+    };
   }
 }
