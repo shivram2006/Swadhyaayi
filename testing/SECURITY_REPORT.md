@@ -1,42 +1,35 @@
-# Swadhyayi — Security Assessment Report
+# Swadhyayi — Security Assessment Report (`fix/audit-hardening` @ `ac91bb0`)
 
-- **Scanner:** OWASP ZAP `2.17.1` (Passive Baseline — `testing/reports/zap/zap-passive-report.html`) + `npm audit` + Live OWASP Top 10 Probes + Git Secret Pattern Scan.
-- **Active Scan Status:** **NOT TESTED** (staging-only YAML ready at `testing/security/zap-active-staging.yaml`; awaiting explicit approval).
+- **Audit Date:** 2026-12-22 (Fresh Docker-live read-only audit)
 
-## 1. OWASP ZAP Passive Scan Results (Round 2 Post-Fix)
-- **URLs Spidered:** `12` (`http://localhost:3000`, `http://localhost:5000/api/v1`)
-- **Summary:** **`0` High · `2` Medium · `0` Low · `1` Informational** *(improved from `3` Med / `1` Low)*
-  - `[Medium]` Content Security Policy (CSP) Header Not Set *(frontend `:3000` — backend `:5000` sets CSP via Helmet)*
-  - `[Medium]` Sub Resource Integrity Attribute Missing *(Google Fonts link in `client/index.html`)*
-  - `[RESOLVED]` Missing Anti-clickjacking Header (`X-Frame-Options: SAMEORIGIN` now live)
-  - `[RESOLVED]` X-Content-Type-Options Header Missing (`nosniff` now live)
-  - `[Informational]` Modern Web Application
+## 1. Automated Scans Executed
+- **`npm audit`:**
+  - Server: **`0` Critical · `0` High · `0` Moderate · `0` Low** (`total: 0`)
+  - Client: **`0` Critical · `0` High · `0` Moderate · `0` Low** (`total: 0`)
+- **Static Secret Scan (`git grep`):**
+  - AWS (`AKIA*`), Razorpay live (`rzp_live_*`), Stripe live (`sk_live_*`), private keys: **CLEAN (`0` matches)**
+  - **MATCH (`BUG-AUD-01`, CRITICAL):** `docker-compose.yml:53-54` contains hardcoded production-labeled JWT secrets (`swadhyayi_production_access_secret_super_secure_key_2026`, `swadhyayi_production_refresh_secret_super_secure_key_2026`).
+- **OWASP ZAP `2.17.1` Active Scan (`testing/reports/zap/zap-active-local.json`, local Docker MongoDB `http://127.0.0.1:5000/api/v1`):**
+  - **High:** `0` · **Medium:** `0` · **Low:** `1` (`Cookie No HttpOnly Flag` — expected JS-readable double-submit `csrfToken`; `refreshToken` IS `HttpOnly`) · **Informational:** `2` (`Session Management Response Identified`, `User Agent Fuzzer`).
+- **OWASP ZAP `2.17.1` Passive Scan (`testing/reports/zap/zap-passive-prod.json`, prod preview):**
+  - **High:** `0` · **Low:** `0` · **Medium:** `2` (CSP nuances: `Wildcard Directive`, `style-src unsafe-inline`) · **Info:** `1`.
 
-## 2. Dependency Vulnerabilities (`npm audit`)
-- **Server (`6 total`):**
-  - `mongodb` (**Critical**, transitive)
-  - `mongoose` (**Critical**, direct `8.x` — safe patch `8.24.15` available, major fix requires migration)
-  - `tinypool` (**Critical**, transitive via `vitest`)
-  - `vitest` (**Critical**, direct devDependency)
-  - `zod` (**High**, direct `<4.6.6`)
-  - `@vitest/mocker` (**Moderate**, transitive)
-- **Client (`3 total`):** `tinypool` (Critical), `vitest` (Critical), `@vitest/mocker` (Moderate) — devDependencies only.
+## 2. Live Security Probes (`127.0.0.1:5000` Local Docker DB)
+| Probe | Expected | Actual | Status |
+|---|---|---|---|
+| `GET /api/v1/auth/me` unauthenticated | `401` | `401` | **PASSED** |
+| `GET /api/v1/auth/me` forged JWT `alg=none` | `401` | `401` | **PASSED** |
+| `GET /api/v1/interview/media/..%2F..%2Fetc%2Fpasswd` | `400` | `400` | **PASSED** |
+| `POST /api/v1/auth/login` malformed JSON `{bad` | `400` | `400` | **PASSED** |
+| `GET /api/v1/nope` unknown route | `404` | `404` | **PASSED** |
+| Hardened Docker Sandbox (`testing/sandbox-attacks.js`) | `10/10` | **`9/10`** (`attack-huge-output` hit `BUG-AUD-20`) | **PARTIAL FAIL** |
 
-## 3. Secret Pattern Scan (`git grep`)
-- Checked tracked source files for AWS keys, Stripe/Razorpay live keys, Google API keys, inline MongoDB URIs with passwords, and private keys.
-- **Result:** **`0` matches found.**
-
-## 4. Verified Security Controls (PASS)
-- SQLi & NoSQLi login payloads rejected (`400`, `7–14 ms`).
-- JWT `alg=none` & role tampering rejected (`401`).
-- CORS blocks unauthorized origins (`https://evil-attacker.example`).
-- Student IDOR (`GET /students/<otherId>`) blocked (`403`).
-- `evil.sh` resume upload rejected (`400`).
-- `/interview/media/` traversal rejected (`400`).
-- `SandboxRunner` strips server secrets (`MONGO=undefined JWT=undefined`).
-- Auth rate limiter enforces `429`.
-
-## 5. Open Remediations
-- **Critical:** Isolate `SandboxRunner` in Docker/Judge0; upgrade vulnerable `mongoose`, `zod`, `vitest`.
-- **High:** Add real Razorpay/Stripe signature verification; add security headers on frontend host.
-- **Medium:** Move refresh token to `HttpOnly` cookie only; gate demo quick-login behind `import.meta.env.DEV`.
+## 3. Critical & High Open Findings
+1. **CRITICAL (`BUG-AUD-19`):** Server crashes synchronously on boot whenever `REDIS_URL` is configured (`Error: REDIS_UNAVAILABLE` in `rateLimiters.ts:102` during `RedisStore` constructor).
+2. **CRITICAL (`BUG-AUD-01`):** Hardcoded JWT secrets in `docker-compose.yml:53-54`.
+3. **HIGH (`BUG-AUD-02`):** MongoDB/Redis ports exposed on `0.0.0.0` without auth in `docker-compose.yml`.
+4. **HIGH (`BUG-AUD-03`):** `REDIS_HOST`/`REDIS_PORT` vs `REDIS_URL` mismatch in `docker-compose.yml` & `ci.yml`.
+5. **HIGH (`BUG-AUD-04`, `BUG-AUD-05`):** Missing security headers in `client/Dockerfile` & missing TLS/CSP in `nginx/nginx.conf`.
+6. **HIGH (`BUG-AUD-06`):** `server/Dockerfile` lacks Docker CLI/worker & retains unused `python3`/`gcc`/`g++`.
+7. **HIGH (`BUG-AUD-16`):** Cross-host `csrfToken` cookie mismatch drops session on hard reload across different origins.
+8. **MEDIUM (`BUG-AUD-20`):** Outer stdout buffer cap truncates JSON wrapper on huge sandbox output (`code 0`).
