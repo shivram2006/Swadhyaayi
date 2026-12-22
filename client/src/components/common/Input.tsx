@@ -33,7 +33,7 @@ export const Input: React.FC<InputProps> = ({
             {leftIcon}
           </div>
         )}
-        <input
+        <input name="input-input-1"
           id={inputId}
           className={twMerge(
             clsx(
