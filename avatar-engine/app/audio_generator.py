@@ -46,7 +46,22 @@ class AudioGenerator:
             rate = wf.getframerate()
             return round(frames / float(rate), 4) if rate else 0.0
 
+    _cached_voice = None
+
+    @classmethod
+    def _load_piper_voice(cls, onnx_path: Path, json_path: Path):
+        if cls._cached_voice is None:
+            from piper.voice import PiperVoice
+            cls._cached_voice = PiperVoice.load(str(onnx_path), config_path=str(json_path))
+        return cls._cached_voice
+
     def synthesize(self, text: str, output_wav_path: str) -> Dict[str, Any]:
+        clean_text = (text or "").strip()
+        if not clean_text:
+            raise ValueError("Speech text must not be empty")
+        if len(clean_text) > 2000:
+            clean_text = clean_text[:2000]
+
         out_path = Path(output_wav_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         raw_wav = out_path.with_suffix(".raw.wav")
@@ -56,16 +71,14 @@ class AudioGenerator:
 
         if has_model:
             try:
-                from piper.voice import PiperVoice
-
-                voice = PiperVoice.load(str(self.onnx_path), config_path=str(self.json_path))
+                voice = self._load_piper_voice(self.onnx_path, self.json_path)
                 with wave.open(str(raw_wav), "wb") as wf:
-                    voice.synthesize_wav(text, wf)
+                    voice.synthesize_wav(clean_text, wf)
             except Exception:
                 # Fallback to piper CLI if Python API differs
                 proc = subprocess.run(
                     ["piper", "--model", str(self.onnx_path), "--output_file", str(raw_wav)],
-                    input=text.encode("utf-8"),
+                    input=clean_text.encode("utf-8"),
                     capture_output=True,
                     timeout=60,
                 )
@@ -73,18 +86,20 @@ class AudioGenerator:
                     has_model = False
 
         if not has_model or not raw_wav.exists():
-            # Offline Windows SAPI fallback via PowerShell System.Speech (zero paid APIs)
+            # Offline Windows SAPI fallback passing text safely via env var (zero command injection)
             engine_used = "system_speech_offline"
-            safe_text = text.replace("'", "''")
+            env = os.environ.copy()
+            env["SWADHYAYI_TTS_TEXT"] = clean_text
+            env["SWADHYAYI_TTS_OUT"] = str(raw_wav)
             ps_script = (
-                f"Add-Type -AssemblyName System.Speech; "
-                f"$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                f"$s.Rate = 0; "
-                f"$s.SetOutputToWaveFile('{str(raw_wav)}'); "
-                f"$s.Speak('{safe_text}'); "
-                f"$s.Dispose()"
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = 0; "
+                "$s.SetOutputToWaveFile($env:SWADHYAYI_TTS_OUT); "
+                "$s.Speak($env:SWADHYAYI_TTS_TEXT); "
+                "$s.Dispose()"
             )
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], check=True, timeout=60)
+            subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], env=env, check=True, timeout=60)
 
         # Normalize sample rate (22050Hz mono) & loudness with FFmpeg
         subprocess.run(

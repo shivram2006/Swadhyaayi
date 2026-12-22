@@ -159,14 +159,29 @@ def prerender_basic_questions(x_avatar_key: Optional[str] = Header(default=None)
     return {"prerendered": results}
 
 
+import re
+
+_VALID_JOB_ID = re.compile(r"^[a-zA-Z0-9_-]{3,80}$")
+
+
+def _safe_output_file(job_id: str, ext: str) -> Path:
+    if not _VALID_JOB_ID.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job_id format")
+    root = OUTPUT_DIR.resolve()
+    target = (root / f"{job_id}.{ext}").resolve()
+    if root not in target.parents:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+    return target
+
+
 @app.get("/api/avatar/status/{job_id}")
 def get_status(job_id: str, x_avatar_key: Optional[str] = Header(default=None)):
     verify_api_key(x_avatar_key)
     job = _jobs.get(job_id)
     if not job:
-        mp4 = OUTPUT_DIR / f"{job_id}.mp4"
+        mp4 = _safe_output_file(job_id, "mp4")
         if mp4.exists():
-            return {"status": "COMPLETED", "job_id": job_id, "video_path": str(mp4)}
+            return {"status": "COMPLETED", "job_id": job_id}
         raise HTTPException(status_code=404, detail="Job not found")
     return job
 
@@ -174,10 +189,10 @@ def get_status(job_id: str, x_avatar_key: Optional[str] = Header(default=None)):
 @app.get("/api/avatar/media/{job_id}")
 def get_media(job_id: str, x_avatar_key: Optional[str] = Header(default=None)):
     verify_api_key(x_avatar_key)
-    mp4 = OUTPUT_DIR / f"{job_id}.mp4"
+    mp4 = _safe_output_file(job_id, "mp4")
     if mp4.exists():
         return FileResponse(str(mp4), media_type="video/mp4", filename=f"{job_id}.mp4")
-    wav = OUTPUT_DIR / f"{job_id}.wav"
+    wav = _safe_output_file(job_id, "wav")
     if wav.exists():
         return FileResponse(str(wav), media_type="audio/wav", filename=f"{job_id}.wav")
     raise HTTPException(status_code=404, detail="Media file not found")

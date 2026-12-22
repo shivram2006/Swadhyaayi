@@ -86,8 +86,25 @@ export class SubscriptionController {
 
   static async handleWebhook(req: Request, res: Response, next: NextFunction) {
     try {
+      const webhookSecret = process.env.BILLING_WEBHOOK_SECRET;
+      const providedSig = req.headers['x-webhook-signature'] || req.headers['stripe-signature'] || req.headers['x-razorpay-signature'];
+      if (process.env.NODE_ENV === 'production' && (!webhookSecret || !providedSig)) {
+        res.status(401).json({
+          success: false,
+          data: null,
+          error: { code: 'UNAUTHORIZED', message: 'Missing or invalid billing webhook signature' },
+        });
+        return;
+      }
+      if (webhookSecret && providedSig !== webhookSecret) {
+        res.status(401).json({
+          success: false,
+          data: null,
+          error: { code: 'UNAUTHORIZED', message: 'Invalid billing webhook signature' },
+        });
+        return;
+      }
       const parsed = billingWebhookSchema.parse(req.body);
-      // In production, verify Stripe/Razorpay signature
       sendSuccess(res, { received: true, event: parsed.event });
     } catch (error) {
       next(error);
@@ -102,15 +119,26 @@ export class SubscriptionController {
         throw new ValidationError('Student authentication required');
       }
 
-      const plan = typeof req.body?.plan === 'string' && req.body.plan.trim()
-        ? req.body.plan.trim()
-        : 'PRO_ANNUAL';
+      const ALLOWED_PLANS = ['PRO_MONTHLY', 'PRO_ANNUAL', 'CAMPUS_PASS'];
+      const rawPlan = typeof req.body?.plan === 'string' ? req.body.plan.trim().toUpperCase() : 'PRO_ANNUAL';
+      if (!ALLOWED_PLANS.includes(rawPlan)) {
+        throw new ValidationError(`Invalid plan. Must be one of: ${ALLOWED_PLANS.join(', ')}`);
+      }
+      // Require payment verification for paid plans in production
+      if (process.env.NODE_ENV === 'production' && rawPlan !== 'CAMPUS_PASS' && !req.body?.paymentVerifiedToken) {
+        res.status(402).json({
+          success: false,
+          data: null,
+          error: { code: 'PAYMENT_REQUIRED', message: 'Payment verification required to activate paid plans.' },
+        });
+        return;
+      }
 
       const updated = await User.findByIdAndUpdate(
         userId,
         {
           isSubscribed: true,
-          subscriptionPlan: plan,
+          subscriptionPlan: rawPlan,
           subscribedAt: new Date(),
         },
         { new: true }

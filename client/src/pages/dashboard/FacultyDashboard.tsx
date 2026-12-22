@@ -18,8 +18,8 @@ import { Link } from 'react-router-dom';
 export const FacultyDashboard: React.FC = () => {
   const { user } = useAuth();
 
-  const [classesCount, setClassesCount] = useState<number>(3);
-  const [studentsCount, setStudentsCount] = useState<number>(180);
+  const [classesCount, setClassesCount] = useState<number>(0);
+  const [studentsCount, setStudentsCount] = useState<number>(0);
   const [assessments, setAssessments] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [submissionStats, setSubmissionStats] = useState<{
@@ -78,7 +78,7 @@ export const FacultyDashboard: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-medium text-[#ededed] tracking-tight">Faculty Workspace</h1>
           <p className="text-sm text-[#a1a1a6] mt-1">
-            Prof. {user?.firstName} {user?.lastName} · Cohorts, assessments and live proctoring
+            {user?.firstName?.startsWith('Prof.') ? '' : 'Prof. '}{user?.firstName} {user?.lastName} · Cohorts, assessments and live proctoring
           </p>
         </div>
 
@@ -197,24 +197,9 @@ export const FacultyDashboard: React.FC = () => {
                 </div>
               ))
             ) : (
-              [
-                { name: 'Aditya Verma', test: 'Placement Diagnostic 02', score: '92/100', status: 'Submitted' },
-                { name: 'Pooja Hegde', test: 'Placement Diagnostic 02', score: '88/100', status: 'Submitted' },
-                { name: 'Karthik Rao', test: 'Placement Diagnostic 02', score: 'In Progress', status: 'Active' },
-              ].map((sub, i) => (
-                <div key={i} className="py-3 flex justify-between items-center">
-                  <div>
-                    <p className="font-semibold text-slate-200">{sub.name}</p>
-                    <p className="text-[11px] text-slate-500">{sub.test}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono font-medium text-slate-300">{sub.score}</span>
-                    <Badge variant={sub.status === 'Active' ? 'warning' : 'success'} size="sm">
-                      {sub.status}
-                    </Badge>
-                  </div>
-                </div>
-              ))
+              <div className="py-6 text-center text-slate-400">
+                No assessments created yet. Click &ldquo;Create assessment&rdquo; to launch your first test.
+              </div>
             )}
           </div>
         </Card>
@@ -229,35 +214,26 @@ export const FacultyDashboard: React.FC = () => {
               </div>
             </CardHeader>
             <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col justify-between gap-2">
-                <div className="flex justify-between font-medium">
-                  <span className="text-slate-200">Dynamic Programming (Knapsack & Subsets)</span>
-                  <span className="text-rose-400 font-semibold">32% Accuracy</span>
+              {submissionStats.totalSubmissions === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 text-center">
+                  No graded assessment attempts yet. Weak topic insights will appear once students submit tests.
                 </div>
-                <div className="flex justify-between items-center text-[11px] text-slate-500">
-                  <span>Recommended: Schedule extra practice drill.</span>
-                  <Link to="/faculty/tests/new">
-                    <Button variant="outline" size="sm" className="text-[10px] py-0.5 px-2">
-                      Schedule Drill
-                    </Button>
-                  </Link>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col justify-between gap-2">
+                  <div className="flex justify-between font-medium">
+                    <span className="text-slate-200">Overall Batch Average</span>
+                    <span className="text-[#38bdf8] font-semibold">{submissionStats.averagePercentage}%</span>
+                  </div>
+                  <div className="flex justify-between items-center text-[11px] text-slate-500">
+                    <span>Based on {submissionStats.totalSubmissions} live submission(s).</span>
+                    <Link to="/faculty/results">
+                      <Button variant="outline" size="sm" className="text-[10px] py-0.5 px-2">
+                        View Results
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col justify-between gap-2">
-                <div className="flex justify-between font-medium">
-                  <span className="text-slate-200">Graph Theory (Dijkstra / Shortest Paths)</span>
-                  <span className="text-amber-400 font-semibold">48% Accuracy</span>
-                </div>
-                <div className="flex justify-between items-center text-[11px] text-slate-500">
-                  <span>12 students haven't attempted the practice set.</span>
-                  <Link to="/faculty/tests/new">
-                    <Button variant="outline" size="sm" className="text-[10px] py-0.5 px-2">
-                      Schedule Drill
-                    </Button>
-                  </Link>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 

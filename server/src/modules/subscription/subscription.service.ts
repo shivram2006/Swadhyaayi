@@ -6,6 +6,7 @@ import {
   BillingCycle,
 } from './subscription.model';
 import { User } from '../user/user.model';
+import { Institution } from '../tenant/tenant.model';
 import { NotFoundError, ValidationError } from '../../core/utils/appError';
 
 export class SubscriptionService {
@@ -168,7 +169,15 @@ export class SubscriptionService {
   }
 
   static async getAdminTelemetry(): Promise<any> {
-    const allSubs = await Subscription.find({ bypassTenantFilter: true }).lean();
+    const allSubs = await Subscription.find({}).lean();
+    const instIds = allSubs.map((s) => s.institutionId).filter(Boolean);
+    const institutions = await Institution.find({ _id: { $in: instIds } })
+      .select('name code')
+      .lean();
+    const instMap = new Map<string, { name: string; code: string }>();
+    institutions.forEach((inst: any) => {
+      instMap.set(inst._id.toString(), { name: inst.name, code: inst.code });
+    });
 
     let mrr = 0;
     let arr = 0;
@@ -181,7 +190,7 @@ export class SubscriptionService {
       ENTERPRISE_UNIVERSITY: 0,
     };
 
-    allSubs.forEach((s) => {
+    const enrichedSubs = allSubs.map((s) => {
       if (s.status === 'ACTIVE') {
         const annualPrice = s.billingCycle === 'ANNUAL' ? s.pricing?.amount || 0 : (s.pricing?.amount || 0) * 12;
         arr += annualPrice;
@@ -194,6 +203,13 @@ export class SubscriptionService {
       if (tierBreakdown[s.tier] !== undefined) {
         tierBreakdown[s.tier]++;
       }
+
+      const instMeta = s.institutionId ? instMap.get(s.institutionId.toString()) : undefined;
+      return {
+        ...s,
+        institutionName: instMeta?.name || null,
+        institutionCode: instMeta?.code || null,
+      };
     });
 
     return {
@@ -203,7 +219,7 @@ export class SubscriptionService {
       totalSeatsUtilized,
       totalSeatCapacity: totalCapacity,
       tierBreakdown,
-      subscriptions: allSubs,
+      subscriptions: enrichedSubs,
     };
   }
 

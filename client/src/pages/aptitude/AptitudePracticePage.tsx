@@ -166,7 +166,7 @@ export const AptitudePracticePage: React.FC = () => {
       {/* Top Header */}
       <div className="flex items-center justify-between p-4 bg-slate-900 border border-slate-800 rounded-xl">
         <div className="flex items-center gap-3">
-          <Link to="/aptitude" className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+          <Link to="/aptitude" aria-label="Back to Aptitude Hub" title="Back to Aptitude Hub" className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>

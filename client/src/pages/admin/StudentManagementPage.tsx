@@ -374,7 +374,6 @@ Ankit,Sharma,ankit.sharma@nitsurat.ac.in,U23IT101,IT,Batch 2023-2027,A`;
                       <p className="text-[11px] text-slate-400">{s.email}</p>
                     </td>
                     <td className="py-3 px-4 text-slate-300">
-                      {s.departmentId?.code} • Sec {s.classId?.section}
                       {s.course ? (
                         <span>
                           {s.course} • Sem {s.semester ?? '-'} • Sec {s.section || '-'}

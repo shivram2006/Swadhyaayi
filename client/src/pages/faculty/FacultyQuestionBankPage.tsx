@@ -250,7 +250,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
             Institutional Question Bank
           </h1>
           <p className="text-slate-300 text-sm max-w-2xl leading-relaxed">
-            Browse 443+ company-specific interview problems across top tech firms, aptitude question sets, and author custom institutional test challenges.
+            Browse company-specific interview problems across top tech firms, aptitude question sets, and author custom institutional test challenges.
           </p>
         </div>
 
@@ -276,7 +276,7 @@ export const FacultyQuestionBankPage: React.FC = () => {
             }`}
         >
           <Code2 className="w-4 h-4" />
-          Coding Problems (443+)
+          Coding Problems ({codingTotalCount > 0 ? codingTotalCount : 'All'})
         </button>
 
         <button

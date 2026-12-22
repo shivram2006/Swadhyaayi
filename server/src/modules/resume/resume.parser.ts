@@ -261,21 +261,7 @@ export class ResumeParser {
         ],
       });
     } else {
-      projectsList.push({
-        title: 'Enterprise Web Application',
-        techStack: skills.frameworks.slice(0, 3).length > 0 ? skills.frameworks.slice(0, 3) : ['React', 'Node.js'],
-        bullets: [
-          'Architected responsive user interface utilizing modern state management, improving page load speed by 35%.',
-          'Integrated secure RESTful microservices with JWT authentication handling 5,000+ daily requests.',
-        ],
-      });
-      projectsList.push({
-        title: 'Algorithmic Data Optimization Tool',
-        techStack: skills.languages.slice(0, 2).length > 0 ? skills.languages.slice(0, 2) : ['Python', 'SQL'],
-        bullets: [
-          'Designed high-throughput data processing algorithms reducing computational query latency by 45%.',
-        ],
-      });
+      // Do NOT fabricate fake projects, skills, or metrics when none are detected in the resume
     }
 
     // 8. Parse Experience
@@ -308,9 +294,9 @@ export class ResumeParser {
       isDefault: false,
       personalInfo: {
         fullName,
-        email: emailMatch ? emailMatch[0] : 'candidate@email.com',
-        phone: phoneMatch ? phoneMatch[0] : '+91 9876543210',
-        location: 'Surat, India',
+        email: emailMatch ? emailMatch[0] : '',
+        phone: phoneMatch ? phoneMatch[0] : '',
+        location: '',
         linkedinUrl: linkedinMatch ? linkedinMatch[0] : '',
         githubUrl: githubMatch ? githubMatch[0] : '',
         codingProfiles: {

@@ -6,7 +6,12 @@ const connectWithRetry = async () => {
   while (true) {
     try {
       console.log('[SWADHYAYI] Connecting to MongoDB Atlas at:', config.mongoUri.replace(/:([^:@]+)@/, ':****@'));
-      await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 5000 });
+      await mongoose.connect(config.mongoUri, {
+        serverSelectionTimeoutMS: 5000,
+        maxPoolSize: parseInt(process.env.MONGO_MAX_POOL_SIZE || '50', 10),
+        minPoolSize: parseInt(process.env.MONGO_MIN_POOL_SIZE || '5', 10),
+        socketTimeoutMS: 45000,
+      });
       console.log('[SWADHYAYI] ✅ Connected to MongoDB database successfully.');
       break;
     } catch (err: any) {

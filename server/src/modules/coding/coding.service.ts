@@ -22,16 +22,17 @@ export class CodingService {
   ) {
     const query: any = { status: 'PUBLISHED', isAssessmentOnly: { $ne: true } };
 
+    const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (filters.difficulty) query.difficulty = filters.difficulty;
     if (filters.category) query.category = filters.category;
-    if (filters.pattern) query.patterns = { $regex: new RegExp(filters.pattern, 'i') };
-    if (filters.topic) query.topics = { $regex: new RegExp(filters.topic, 'i') };
+    if (filters.pattern) query.patterns = { $regex: new RegExp(escapeRegex(filters.pattern), 'i') };
+    if (filters.topic) query.topics = { $regex: new RegExp(escapeRegex(filters.topic), 'i') };
     if (filters.company) {
-      query['companyTags.company'] = { $regex: new RegExp(`^${filters.company}$`, 'i') };
+      query['companyTags.company'] = { $regex: new RegExp(`^${escapeRegex(filters.company)}$`, 'i') };
     }
 
     if (filters.search) {
-      const searchRegex = new RegExp(filters.search, 'i');
+      const searchRegex = new RegExp(escapeRegex(filters.search.slice(0, 120)), 'i');
       query.$or = [{ title: searchRegex }, { slug: searchRegex }, { patterns: searchRegex }, { topics: searchRegex }];
     }
 

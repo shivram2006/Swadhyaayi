@@ -1,28 +1,58 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import {
-  Code2,
-  Flame,
-  Trophy,
-  FileCheck,
-  ArrowRight,
-} from 'lucide-react';
+import { Code2, Flame, Trophy, FileCheck, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
+  const [bestAts, setBestAts] = useState<number | null>(null);
+  const [resumeCount, setResumeCount] = useState<number>(0);
+  const [recommended, setRecommended] = useState<any[]>([]);
+  const [upcomingTests, setUpcomingTests] = useState<any[]>([]);
+  const [rankInfo, setRankInfo] = useState<{ rank?: number; total?: number } | null>(null);
+  const [roadmapCount, setRoadmapCount] = useState<number>(0);
+
   const metrics = user?.metrics || {
-    codingProblemsSolved: 42,
-    aptitudeTestsTaken: 15,
-    globalRank: 124,
-    institutionRank: 7,
-    currentStreak: 12,
-    longestStreak: 24,
-    totalPoints: 1850,
+    codingProblemsSolved: 0,
+    aptitudeTestsTaken: 0,
+    globalRank: 0,
+    institutionRank: 0,
+    currentStreak: 0,
+    longestStreak: 0,
+    totalPoints: 0,
   };
+
+  useEffect(() => {
+    Promise.all([
+      axios.get('/resumes').catch(() => ({ data: { data: [] } })),
+      axios.get('/coding', { params: { limit: 3 } }).catch(() => ({ data: { data: [] } })),
+      axios.get('/assessments').catch(() => ({ data: { data: [] } })),
+      axios.get('/leaderboards').catch(() => ({ data: { data: {} } })),
+      axios.get('/roadmaps').catch(() => ({ data: { data: [] } })),
+    ]).then(([resumesRes, codingRes, testsRes, lbRes, rmRes]) => {
+      const resumes = resumesRes.data?.data || [];
+      setResumeCount(resumes.length);
+      if (resumes.length > 0) {
+        const scores = resumes.map((r: any) => Number(r.atsScoreCache?.totalScore || 0));
+        setBestAts(Math.max(...scores));
+      } else {
+        setBestAts(null);
+      }
+
+      setRecommended(codingRes.data?.data || []);
+      setUpcomingTests(testsRes.data?.data || []);
+
+      const lbData = lbRes.data?.data;
+      if (lbData?.myRank?.rank) {
+        setRankInfo({ rank: lbData.myRank.rank, total: lbData.totalParticipants || lbData.leaderboard?.length });
+      }
+      setRoadmapCount((rmRes.data?.data || []).length);
+    });
+  }, []);
 
   return (
     <div className="space-y-8">
@@ -50,7 +80,7 @@ export const StudentDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Metric Cards Grid */}
+      {/* Live Metric Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs text-[#85858b]">
@@ -67,16 +97,24 @@ export const StudentDashboard: React.FC = () => {
             <Code2 className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} />
           </div>
           <h3 className="text-3xl font-medium text-[#ededed] mt-3 tabular-nums">{metrics.codingProblemsSolved}</h3>
-          <p className="text-xs text-[#4cc38a] mt-1 tabular-nums">+3 vs last week</p>
+          <p className="text-xs text-[#a1a1a6] mt-1 tabular-nums">Points: {metrics.totalPoints}</p>
         </Card>
 
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs text-[#85858b]">
-            <span>College rank</span>
+            <span>Leaderboard rank</span>
             <Trophy className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} />
           </div>
-          <h3 className="text-3xl font-medium text-[#ededed] mt-3 tabular-nums">#{metrics.institutionRank}</h3>
-          <p className="text-xs text-[#a1a1a6] mt-1 tabular-nums">Global: #{metrics.globalRank}</p>
+          <h3 className="text-3xl font-medium text-[#ededed] mt-3 tabular-nums">
+            {rankInfo?.rank ? `#${rankInfo.rank}` : '—'}
+          </h3>
+          <p className="text-xs text-[#a1a1a6] mt-1 tabular-nums">
+            {rankInfo?.total
+              ? `Out of ${rankInfo.total} student(s)`
+              : rankInfo?.rank
+                ? 'Live campus standing'
+                : 'Solve problems to rank'}
+          </p>
         </Card>
 
         <Card className="p-5">
@@ -84,139 +122,128 @@ export const StudentDashboard: React.FC = () => {
             <span>ATS resume score</span>
             <FileCheck className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} />
           </div>
-          <h3 className="text-3xl font-medium text-[#ededed] mt-3 tabular-nums">84 / 100</h3>
-          <p className="text-xs text-[#a1a1a6] mt-1">Full stack profile</p>
+          <h3 className="text-3xl font-medium text-[#ededed] mt-3 tabular-nums">
+            {bestAts !== null ? `${bestAts} / 100` : '—'}
+          </h3>
+          <p className="text-xs text-[#a1a1a6] mt-1">
+            {resumeCount > 0 ? `${resumeCount} saved resume(s)` : 'No resume uploaded yet'}
+          </p>
         </Card>
       </div>
 
-      {/* Main Sections: Progress & Tests */}
+      {/* Main Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Practice Progress & Recommendations */}
+        {/* Recommended Practice Problems */}
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Coding Pattern Mastery</CardTitle>
-                <CardDescription>Track your readiness across core problem-solving patterns</CardDescription>
+                <CardTitle>Recommended For You</CardTitle>
+                <CardDescription>Live problems from the Swadhyayi coding library</CardDescription>
               </div>
               <Link to="/coding" className="text-xs font-semibold text-brand-400 hover:text-brand-300">
                 View All Questions &rarr;
               </Link>
             </CardHeader>
-
-            <div className="space-y-4">
-              {[
-                { label: 'Two Pointers & Sliding Window', solved: 14, total: 20, pct: 70 },
-                { label: 'Binary Search & Divide & Conquer', solved: 8, total: 15, pct: 53 },
-                { label: 'Trees, BST & Graphs (BFS/DFS)', solved: 12, total: 30, pct: 40 },
-                { label: 'Dynamic Programming (1D & 2D)', solved: 6, total: 25, pct: 24 },
-              ].map((pat) => (
-                <div key={pat.label}>
-                  <div className="flex justify-between text-xs mb-1.5">
-                    <span className="text-[#dedee2]">{pat.label}</span>
-                    <span className="font-mono tabular-nums text-[#a1a1a6]">
-                      {pat.solved} / {pat.total} ({pat.pct}%)
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[#232325] overflow-hidden">
-                    <div className="h-full bg-brand-500 rounded-full" style={{ width: `${pat.pct}%` }}></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Recommended Practice Problems */}
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Recommended For You</CardTitle>
-                <CardDescription>Tailored based on upcoming college placement drives</CardDescription>
-              </div>
-            </CardHeader>
             <div className="divide-y divide-slate-800">
-              {[
-                { title: 'Subarray Sum Equals K', pattern: 'Prefix Sum', diff: 'Medium', company: 'Amazon' },
-                { title: 'Course Schedule II', pattern: 'Topological Sort', diff: 'Medium', company: 'Google' },
-                { title: 'Trapping Rain Water', pattern: 'Two Pointers / Stack', diff: 'Hard', company: 'Microsoft' },
-              ].map((p, idx) => (
-                <div key={idx} className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400">
-                      0{idx + 1}
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-100 hover:text-brand-400 cursor-pointer">
-                        {p.title}
-                      </p>
-                      <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400">
-                        <span>{p.pattern}</span>
-                        <span>•</span>
-                        <span className="text-amber-400 font-medium">{p.company}</span>
+              {recommended.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No problems available yet. Check the Coding Practice tab.
+                </div>
+              ) : (
+                recommended.map((p, idx) => (
+                  <div key={p._id || idx} className="py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400 shrink-0">
+                        0{idx + 1}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-100 truncate">{p.title}</p>
+                        <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400 truncate">
+                          <span>{p.patterns?.[0] || p.category || 'DSA'}</span>
+                          {p.companyTags?.[0]?.company && (
+                            <>
+                              <span>•</span>
+                              <span className="text-amber-400 font-medium">{p.companyTags[0].company}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge
+                        variant={p.difficulty === 'HARD' ? 'danger' : p.difficulty === 'MEDIUM' ? 'warning' : 'success'}
+                      >
+                        {p.difficulty}
+                      </Badge>
+                      <Link to={`/coding/${p.slug}`}>
+                        <Button variant="outline" size="sm">
+                          Solve
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant={p.diff === 'Hard' ? 'danger' : 'warning'}>{p.diff}</Badge>
-                    <Link to="/coding">
-                      <Button variant="outline" size="sm">
-                        Solve
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
         </div>
 
-        {/* Right 1 Col: Upcoming Tests & Career Track */}
+        {/* Right Column: Assigned Tests & Roadmaps */}
         <div className="space-y-6">
           <Card>
             <CardHeader>
               <div>
                 <CardTitle className="text-base">Assigned Institutional Tests</CardTitle>
-                <CardDescription>Scheduled by college faculty & placement cell</CardDescription>
+                <CardDescription>Scheduled by college faculty &amp; placement cell</CardDescription>
               </div>
             </CardHeader>
             <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-brand-500/30 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-brand-400 uppercase tracking-wider">Placement Mock 03</span>
-                  <Badge variant="brand" size="sm">Scheduled</Badge>
-                </div>
-                <h4 className="text-sm font-semibold text-slate-100 mt-1">Full Stack Diagnostic Assessment</h4>
-                <p className="text-xs text-slate-400 mt-0.5">MCQ Aptitude + 2 Coding Problems</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
-                  <span>Duration: 90 mins</span>
-                  <Link to="/tests">
-                    <Button variant="primary" size="sm">
-                      View Details
-                    </Button>
-                  </Link>
-                </div>
-              </div>
+              {upcomingTests.length === 0 ? (
+                <p className="text-xs text-slate-400 py-2">No institutional assessments assigned right now.</p>
+              ) : (
+                upcomingTests.slice(0, 2).map((test) => (
+                  <div
+                    key={test._id}
+                    className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-brand-500/30 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-brand-400 uppercase tracking-wider truncate">
+                        {test.type || 'Assessment'}
+                      </span>
+                      <Badge variant="brand" size="sm">{test.status || 'Active'}</Badge>
+                    </div>
+                    <h4 className="text-sm font-semibold text-slate-100 mt-1">{test.title}</h4>
+                    <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+                      <span>Duration: {test.durationMinutes} mins</span>
+                      <Link to="/tests">
+                        <Button variant="primary" size="sm">
+                          View
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </Card>
 
           <Card>
             <CardHeader>
               <div>
-                <CardTitle className="text-base">Active Career Roadmap</CardTitle>
-                <CardDescription>Full Stack MERN Development</CardDescription>
+                <CardTitle className="text-base">Career Roadmaps</CardTitle>
+                <CardDescription>
+                  {roadmapCount > 0 ? `${roadmapCount} structured tracks available` : 'Explore role-based paths'}
+                </CardDescription>
               </div>
             </CardHeader>
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-              <div className="flex justify-between text-xs font-semibold mb-2">
-                <span className="text-slate-300">Stage 3: Advanced Backend & Microservices</span>
-                <span className="text-emerald-400">65% Complete</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden mb-3">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: '65%' }}></div>
-              </div>
+            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-3">
+              <p className="text-xs text-slate-400">
+                Choose a track (Full Stack, SDE, AI/ML, DevOps) to follow step-by-step milestones.
+              </p>
               <Link to="/roadmaps">
                 <Button variant="outline" size="sm" className="w-full">
-                  Explore Roadmap Nodes
+                  Explore Roadmap Tracks
                 </Button>
               </Link>
             </div>

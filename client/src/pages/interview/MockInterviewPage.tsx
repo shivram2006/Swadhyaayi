@@ -394,6 +394,17 @@ export const MockInterviewPage: React.FC = () => {
               Replay
             </Button>
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                stopAudioAndMic();
+                setPhase('setup');
+                setAudioUrl(null);
+              }}
+            >
+              Exit
+            </Button>
+            <Button
               variant="primary"
               size="sm"
               onClick={handleSubmitInterview}

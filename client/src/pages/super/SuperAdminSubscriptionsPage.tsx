@@ -85,7 +85,7 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
               <DollarSign className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-3xl font-extrabold text-emerald-400 font-mono">
-              ₹{(telemetry?.annualRecurringRevenue || 0).toLocaleString()}
+              ₹{(telemetry?.annualRecurringRevenue || 0).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-slate-500">Contracted institutional value</p>
           </Card>
@@ -96,7 +96,7 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
               <TrendingUp className="w-4 h-4 text-brand-400" />
             </div>
             <p className="text-3xl font-extrabold text-brand-300 font-mono">
-              ₹{(telemetry?.monthlyRecurringRevenue || 0).toLocaleString()}
+              ₹{(telemetry?.monthlyRecurringRevenue || 0).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-slate-500">Active monthly recurring</p>
           </Card>
@@ -150,8 +150,11 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
               <tbody className="divide-y divide-slate-850">
                 {telemetry?.subscriptions.map((sub) => (
                   <tr key={sub._id} className="hover:bg-slate-800/40 text-slate-300">
-                    <td className="py-2.5 px-3 font-mono text-white">
-                      {sub.institutionId}
+                    <td className="py-2.5 px-3 text-white">
+                      <div className="font-medium">{(sub as any).institutionName || sub.institutionId}</div>
+                      {(sub as any).institutionCode && (
+                        <div className="text-[11px] font-mono text-slate-400">{(sub as any).institutionCode}</div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3">
                       <Badge variant="brand" className="text-[10px] font-mono">
@@ -168,7 +171,7 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
                       </Badge>
                     </td>
                     <td className="py-2.5 px-3 font-mono font-semibold text-emerald-400">
-                      ₹{sub.pricing.amount.toLocaleString()} / {sub.billingCycle.toLowerCase()}
+                      ₹{sub.pricing.amount.toLocaleString('en-IN')} / {sub.billingCycle.toLowerCase()}
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       <Button

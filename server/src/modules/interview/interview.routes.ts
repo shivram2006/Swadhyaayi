@@ -15,9 +15,15 @@ function engineHeaders(extra: Record<string, string> = {}): Record<string, strin
   return headers;
 }
 
+const VALID_JOB_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
+
 interviewRouter.get('/media/:jobId', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const jobId = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
+    if (!VALID_JOB_ID_RE.test(jobId)) {
+      res.status(400).json({ success: false, error: { message: 'Invalid media identifier' } });
+      return;
+    }
     const upstream = await fetch(`${AVATAR_ENGINE_URL}/api/avatar/media/${encodeURIComponent(jobId)}`, {
       headers: engineHeaders(),
     });
@@ -193,14 +199,39 @@ interviewRouter.post('/evaluate', async (req: Request, res: Response) => {
     answeredCount += 1;
     totalWords += wc;
     const lower = raw.toLowerCase();
+    const normTokens = lower.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    const uniqueRatio = normTokens.length > 0 ? new Set(normTokens).size / normTokens.length : 0;
     const kwHits = keywords.filter((kw) => lower.includes(kw)).length;
+    const kwDensity = normTokens.length > 0 ? kwHits / normTokens.length : 0;
+    const hasStopwords = /\b(i|we|my|the|is|are|was|to|for|in|and|that|with|by|from)\b/i.test(raw);
+    const isLikelyGibberish =
+      !hasStopwords ||
+      (normTokens.length >= 10 && uniqueRatio < 0.45) ||
+      (normTokens.length >= 6 && kwDensity > 0.45);
+
+    if (isLikelyGibberish) {
+      totalScoreSum += 2;
+      return {
+        index: idx,
+        title: q.title,
+        score: 2,
+        status: 'Needs Review',
+        feedback:
+          'Response reads like repeated keywords or fragments rather than a coherent spoken answer. Explain your thought process in full natural sentences.',
+        idealTip:
+          interviewType === 'hr'
+            ? 'Tell a clear story using Situation, Task, Action, and Result in plain English.'
+            : 'Explain the concept, why it matters, and a real project tradeoff in complete sentences.',
+      };
+    }
+
     keywordHitsTotal += kwHits;
 
     // Score 1..10 based on depth (word count), structure (sentences), and domain relevance
     const sentences = raw.split(/[.!?]+/).filter((s) => s.trim().length > 3).length;
     const depthPts = Math.min(4.5, (wc / 35) * 4.5);
     const structurePts = Math.min(2.5, (sentences / 3) * 2.5);
-    const relevancePts = Math.min(3.0, 1.0 + kwHits * 0.65);
+    const relevancePts = Math.min(3.0, 1.0 + Math.min(4, kwHits) * 0.5);
     const qScore = Math.max(2, Math.min(10, Math.round(depthPts + structurePts + relevancePts)));
     totalScoreSum += qScore;
 
@@ -309,13 +340,27 @@ interviewRouter.post('/prerender-basics', async (_req: Request, res: Response, n
 
 interviewRouter.post('/speech', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Speech text cannot be empty' } });
+      return;
+    }
+    if (text.length > 2000) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Speech text exceeds maximum length (2000 characters)' } });
+      return;
+    }
     const upstream = await fetch(`${AVATAR_ENGINE_URL}/api/avatar/speech`, {
       method: 'POST',
       headers: engineHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(req.body),
+      body: JSON.stringify({ text }),
     });
-    const data = await upstream.json();
-    res.status(upstream.status).json({ success: upstream.ok, data });
+    const rawData: any = await upstream.json();
+    // Strip internal server filesystem paths before returning to client
+    if (rawData && typeof rawData === 'object') {
+      delete rawData.audio_path;
+      delete rawData.video_path;
+    }
+    res.status(upstream.status).json({ success: upstream.ok, data: rawData });
   } catch (err) {
     next(err);
   }

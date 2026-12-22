@@ -166,6 +166,8 @@ export const CodingWorkspacePage: React.FC = () => {
     setCodeByLanguage(updatedMap);
     setSelectedLanguage(newLang);
     setCode(targetCode);
+    setExecutionResult(null);
+    setSubmissionResult(null);
   };
 
   const handleResetToBoilerplate = () => {
@@ -356,9 +358,56 @@ export const CodingWorkspacePage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Problem Description Markdown */}
-                <div className="text-slate-300 whitespace-pre-line font-sans text-sm leading-6">
-                  {question.description?.replace(/\\n/g, '\n')}
+                {/* Problem Description Markdown (formatted headings & code blocks) */}
+                <div className="text-slate-300 font-sans text-sm leading-6 space-y-3">
+                  {String(question.description || '')
+                    .replace(/\\n/g, '\n')
+                    .split(/(```[\s\S]*?```)/g)
+                    .map((segment, segIdx) => {
+                      if (segment.startsWith('```') && segment.endsWith('```')) {
+                        const codeBody = segment.replace(/^```[a-zA-Z0-9]*\n?/, '').replace(/```$/, '').trim();
+                        return (
+                          <pre
+                            key={segIdx}
+                            className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap"
+                          >
+                            {codeBody}
+                          </pre>
+                        );
+                      }
+                      return segment
+                        .split('\n')
+                        .map((line, lineIdx) => {
+                          const trimmed = line.trim();
+                          if (!trimmed) return null;
+                          if (trimmed.startsWith('### ')) {
+                            return (
+                              <h4 key={`${segIdx}-${lineIdx}`} className="text-sm font-semibold text-slate-100 pt-2">
+                                {trimmed.slice(4)}
+                              </h4>
+                            );
+                          }
+                          if (trimmed.startsWith('## ')) {
+                            return (
+                              <h3 key={`${segIdx}-${lineIdx}`} className="text-base font-semibold text-white pt-2">
+                                {trimmed.slice(3)}
+                              </h3>
+                            );
+                          }
+                          if (trimmed.startsWith('# ')) {
+                            return (
+                              <h2 key={`${segIdx}-${lineIdx}`} className="text-lg font-bold text-white pt-2">
+                                {trimmed.slice(2)}
+                              </h2>
+                            );
+                          }
+                          return (
+                            <p key={`${segIdx}-${lineIdx}`} className="text-slate-300">
+                              {line}
+                            </p>
+                          );
+                        });
+                    })}
                 </div>
 
                 {/* Sample Testcases */}
@@ -641,6 +690,17 @@ export const CodingWorkspacePage: React.FC = () => {
                           {executionResult.passedCases !== undefined && `${executionResult.passedCases} / ${executionResult.totalCases} Sample Cases Passed`}
                         </span>
                       </div>
+
+                      {(executionResult.maxExecutionTimeMs !== undefined || executionResult.maxMemoryUsedKb !== undefined) && (
+                        <div className="flex gap-4 text-[11px] text-slate-300 font-sans px-1">
+                          {executionResult.maxExecutionTimeMs !== undefined && (
+                            <span>Runtime: <strong>{executionResult.maxExecutionTimeMs} ms</strong></span>
+                          )}
+                          {executionResult.maxMemoryUsedKb !== undefined && (
+                            <span>Memory: <strong>{executionResult.maxMemoryUsedKb} KB</strong></span>
+                          )}
+                        </div>
+                      )}
 
                       {executionResult.firstFailedCase && (
                         <div className="p-2 rounded bg-slate-950 border border-slate-800 text-xs font-mono space-y-1">

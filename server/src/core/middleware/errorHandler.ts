@@ -9,6 +9,11 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
     return sendError(res, err.message, err.statusCode, err.errorCode, err.details);
   }
 
+  // Handle malformed JSON request bodies (express.json SyntaxError)
+  if ((err as any).type === 'entity.parse.failed' || (err instanceof SyntaxError && (err as any).status === 400)) {
+    return sendError(res, 'Malformed JSON payload in request body', 400, 'INVALID_JSON');
+  }
+
   // Handle Zod schema validation errors
   if (err instanceof ZodError || err.name === 'ZodError') {
     const details = (err as ZodError).issues?.map((i) => ({

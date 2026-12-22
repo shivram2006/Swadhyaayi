@@ -74,6 +74,28 @@ export class SandboxRunner {
     return dir;
   }
 
+  private static buildSafeEnv(extraPath: string): NodeJS.ProcessEnv {
+    // Allowlist minimal OS vars ONLY — never leak MONGO_URI, JWT secrets, or server env vars
+    const runtimePath = extraPath
+      ? extraPath + path.delimiter + (process.env.PATH || '')
+      : process.env.PATH || '';
+    const safeEnv: NodeJS.ProcessEnv = {
+      PATH: runtimePath,
+      HOME: os.tmpdir(),
+      TMP: os.tmpdir(),
+      TEMP: os.tmpdir(),
+      LANG: 'C.UTF-8',
+      PYTHONUNBUFFERED: '1',
+      NODE_OPTIONS: '',
+    };
+    if (process.platform === 'win32') {
+      safeEnv.SystemRoot = process.env.SystemRoot || 'C:\\Windows';
+      safeEnv.ComSpec = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
+      safeEnv.PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
+    }
+    return safeEnv;
+  }
+
   private static prepareProgram(
     tempDir: string,
     language: string,
@@ -120,10 +142,7 @@ export class SandboxRunner {
         cwd: tempDir,
         timeout: 15000,
         stdio: 'pipe',
-        env: {
-          ...process.env,
-          PATH: extraPath + path.delimiter + (process.env.PATH || ''),
-        },
+        env: this.buildSafeEnv(extraPath),
       });
 
       if (compileProc.status !== 0) {
@@ -176,7 +195,7 @@ export class SandboxRunner {
 
       const proc = spawn(command, args, {
         cwd: tempDir,
-        env: { ...process.env, PATH: runtimePath },
+        env: this.buildSafeEnv(extraPath),
         stdio: ['pipe', 'pipe', 'pipe'],
       });
 

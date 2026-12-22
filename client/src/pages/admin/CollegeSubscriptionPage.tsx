@@ -132,7 +132,7 @@ export const CollegeSubscriptionPage: React.FC = () => {
           <div className="text-left md:text-right">
             <span className="text-xs text-slate-400 uppercase font-semibold">Institutional Pricing</span>
             <p className="text-2xl font-black text-white font-mono mt-0.5">
-              ₹{(subscription?.pricing.amount || 0).toLocaleString()}
+              ₹{(subscription?.pricing.amount || 0).toLocaleString('en-IN')}
               <span className="text-xs font-normal text-slate-400 font-sans">
                 {' '}
                 / {subscription?.billingCycle.toLowerCase()}
@@ -310,7 +310,7 @@ export const CollegeSubscriptionPage: React.FC = () => {
                 {subscription?.invoices.map((inv, idx) => (
                   <tr key={idx} className="hover:bg-slate-800/40 text-slate-300">
                     <td className="py-2.5 px-3 font-mono font-bold text-white">{inv.invoiceNumber}</td>
-                    <td className="py-2.5 px-3 font-mono font-semibold">₹{inv.amount.toLocaleString()}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold">₹{inv.amount.toLocaleString('en-IN')}</td>
                     <td className="py-2.5 px-3 text-slate-400">{new Date(inv.issuedAt).toLocaleDateString()}</td>
                     <td className="py-2.5 px-3">
                       <Badge variant="success" className="text-[10px] font-mono">

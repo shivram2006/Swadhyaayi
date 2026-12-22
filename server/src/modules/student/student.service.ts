@@ -276,7 +276,8 @@ export class StudentService {
     if (filters.status) query.status = filters.status;
 
     if (filters.search) {
-      const searchRegex = new RegExp(filters.search, 'i');
+      const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapeRegex(filters.search.slice(0, 120)), 'i');
       query.$or = [{ firstName: searchRegex }, { lastName: searchRegex }, { email: searchRegex }, { rollNumber: searchRegex }];
     }
 

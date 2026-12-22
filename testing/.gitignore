@@ -1,0 +1,7 @@
+tools/
+playwright/node_modules/
+locust/.venv/
+reports/
+screenshots/
+recordings/
+*.log

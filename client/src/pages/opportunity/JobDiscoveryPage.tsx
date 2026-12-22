@@ -100,13 +100,13 @@ export const JobDiscoveryPage: React.FC = () => {
         prev.map((item) =>
           item._id === opp._id
             ? {
-                ...item,
-                applicationStatus: {
-                  isApplied: true,
-                  stage: 'APPLIED',
-                  appliedDate: new Date().toISOString(),
-                },
-              }
+              ...item,
+              applicationStatus: {
+                isApplied: true,
+                stage: 'APPLIED',
+                appliedDate: new Date().toISOString(),
+              },
+            }
             : item
         )
       );
@@ -128,13 +128,13 @@ export const JobDiscoveryPage: React.FC = () => {
         prev.map((item) =>
           item._id === opp._id
             ? {
-                ...item,
-                applicationStatus: {
-                  isApplied: true,
-                  stage: 'SAVED',
-                  appliedDate: null,
-                },
-              }
+              ...item,
+              applicationStatus: {
+                isApplied: true,
+                stage: 'SAVED',
+                appliedDate: null,
+              },
+            }
             : item
         )
       );
@@ -170,18 +170,16 @@ export const JobDiscoveryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setJobTab('EXTERNAL')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                jobTab === 'EXTERNAL' ? 'bg-[#ededed] text-[#141415]' : 'text-[#a1a1a6] hover:text-[#ededed]'
-              }`}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${jobTab === 'EXTERNAL' ? 'bg-[#ededed] text-[#141415]' : 'text-[#a1a1a6] hover:text-[#ededed]'
+                }`}
             >
               Live External Jobs
             </button>
             <button
               type="button"
               onClick={() => setJobTab('CAMPUS')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                jobTab === 'CAMPUS' ? 'bg-[#ededed] text-[#141415]' : 'text-[#a1a1a6] hover:text-[#ededed]'
-              }`}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${jobTab === 'CAMPUS' ? 'bg-[#ededed] text-[#141415]' : 'text-[#a1a1a6] hover:text-[#ededed]'
+                }`}
             >
               Campus Drives
             </button>
@@ -236,13 +234,12 @@ export const JobDiscoveryPage: React.FC = () => {
                     setExternalQuery(preset);
                     fetchOpportunities(preset);
                   }}
-                  className={`px-2.5 py-1 rounded-md border transition-colors ${
-                    externalQuery.toLowerCase() === preset.toLowerCase()
-                      ? 'bg-[#232325] text-[#ededed] border-white/[0.2]'
-                      : 'bg-[#0f0f10] text-[#a1a1a6] border-white/[0.08] hover:text-[#ededed]'
-                  }`}
+                  className={`px-2.5 py-1 rounded-md border transition-colors ${externalQuery.toLowerCase() === preset.toLowerCase()
+                    ? 'bg-[#232325] text-[#ededed] border-white/[0.2]'
+                    : 'bg-[#0f0f10] text-[#a1a1a6] border-white/[0.08] hover:text-[#ededed]'
+                    }`}
                 >
-                  {preset.replace(' India', '')}
+                  {preset.replace(' in India', '')}
                 </button>
               ))}
             </div>
@@ -262,11 +259,10 @@ export const JobDiscoveryPage: React.FC = () => {
               <button
                 key={t}
                 onClick={() => setSelectedType(t)}
-                className={`px-2.5 py-1 rounded-md transition-colors ${
-                  selectedType === t
-                    ? 'bg-brand-500 text-white font-medium shadow-sm'
-                    : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                }`}
+                className={`px-2.5 py-1 rounded-md transition-colors ${selectedType === t
+                  ? 'bg-brand-500 text-white font-medium shadow-sm'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
               >
                 {t === 'ALL' ? 'All Roles' : t === 'FULL_TIME' ? 'Full-Time' : 'Internships'}
               </button>
@@ -280,11 +276,10 @@ export const JobDiscoveryPage: React.FC = () => {
               <button
                 key={m}
                 onClick={() => setSelectedWorkMode(m)}
-                className={`px-2.5 py-1 rounded-md transition-colors ${
-                  selectedWorkMode === m
-                    ? 'bg-brand-500 text-white font-medium shadow-sm'
-                    : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                }`}
+                className={`px-2.5 py-1 rounded-md transition-colors ${selectedWorkMode === m
+                  ? 'bg-brand-500 text-white font-medium shadow-sm'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
               >
                 {m === 'ALL' ? 'All Modes' : m.replace('_', '-')}
               </button>
@@ -362,8 +357,8 @@ export const JobDiscoveryPage: React.FC = () => {
                             {opp.isExternal
                               ? opp.publisher || 'External'
                               : opp.source === 'CAMPUS_DRIVE'
-                              ? 'Campus Drive'
-                              : 'Verified Partner'}
+                                ? 'Campus Drive'
+                                : 'Verified Partner'}
                           </Badge>
                         </div>
                       </div>
@@ -372,13 +367,12 @@ export const JobDiscoveryPage: React.FC = () => {
                     {/* Match Score Badge */}
                     {match && (
                       <div
-                        className={`px-2.5 py-1 rounded-xl border text-xs font-bold font-mono text-center ${
-                          isEligible && score >= 75
-                            ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
-                            : isEligible
+                        className={`px-2.5 py-1 rounded-xl border text-xs font-bold font-mono text-center ${isEligible && score >= 75
+                          ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
+                          : isEligible
                             ? 'text-brand-300 border-brand-500/30 bg-brand-500/10'
                             : 'text-rose-400 border-rose-500/30 bg-rose-500/10'
-                        }`}
+                          }`}
                         title={
                           isEligible
                             ? `Candidate Match: ${score}%`
@@ -418,11 +412,10 @@ export const JobDiscoveryPage: React.FC = () => {
                       return (
                         <span
                           key={i}
-                          className={`text-[10px] px-2 py-0.5 rounded font-mono ${
-                            isMatched
-                              ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-semibold'
-                              : 'bg-slate-950 border border-slate-800 text-slate-400'
-                          }`}
+                          className={`text-[10px] px-2 py-0.5 rounded font-mono ${isMatched
+                            ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-semibold'
+                            : 'bg-slate-950 border border-slate-800 text-slate-400'
+                            }`}
                         >
                           {skill}
                         </span>
@@ -500,11 +493,10 @@ export const JobDiscoveryPage: React.FC = () => {
             {/* Match Radar Box */}
             {selectedOpp.matchDetails && (
               <div
-                className={`p-4 rounded-xl border space-y-3 ${
-                  selectedOpp.matchDetails.isEligible
-                    ? 'bg-emerald-500/10 border-emerald-500/30'
-                    : 'bg-rose-500/10 border-rose-500/30'
-                }`}
+                className={`p-4 rounded-xl border space-y-3 ${selectedOpp.matchDetails.isEligible
+                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                  : 'bg-rose-500/10 border-rose-500/30'
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

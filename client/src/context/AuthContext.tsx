@@ -62,7 +62,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           !originalRequest._retry &&
           !url.includes('/auth/login') &&
           !url.includes('/auth/refresh-token') &&
-          !url.includes('/auth/register-institution')
+          !url.includes('/auth/register-institution') &&
+          !url.includes('/auth/register-student')
         ) {
           originalRequest._retry = true;
 

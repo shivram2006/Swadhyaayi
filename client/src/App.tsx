@@ -88,7 +88,6 @@ export const App: React.FC = () => {
               <Route path="/dashboard/student" element={<StudentDashboard />} />
               <Route path="/profile" element={<StudentProfilePage />} />
               <Route path="/coding" element={<CodingProblemListPage />} />
-              <Route path="/coding/:slug" element={<CodingWorkspacePage />} />
               <Route path="/aptitude" element={<AptitudeHubPage />} />
               <Route path="/aptitude/practice" element={<AptitudePracticePage />} />
               <Route path="/roadmaps" element={<RoadmapCatalogPage />} />
@@ -107,17 +106,21 @@ export const App: React.FC = () => {
               <Route path="/mock-interview" element={<MockInterviewPage />} />
             </Route>
 
+            {/* Shared Coding Workspace (Students + Faculty/Admin Preview) */}
+            <Route element={<ProtectedRoute allowedRoles={['STUDENT', 'FACULTY', 'INSTITUTION_ADMIN', 'PLACEMENT_OFFICER']} />}>
+              <Route path="/coding/:slug" element={<CodingWorkspacePage />} />
+            </Route>
+
             {/* Institution Admin Portal */}
             <Route element={<ProtectedRoute allowedRoles={['INSTITUTION_ADMIN', 'PLACEMENT_OFFICER']} />}>
               <Route path="/dashboard/admin" element={<InstitutionAdminDashboard />} />
               <Route path="/admin/students" element={<StudentManagementPage />} />
               <Route path="/admin/tests" element={<AssessmentListPage />} />
-              <Route path="/assessments/:id/monitor" element={<FacultyAssessmentMonitorPage />} />
               <Route path="/admin/placement-analytics" element={<PlacementAnalyticsPage />} />
               <Route path="/admin/subscription" element={<CollegeSubscriptionPage />} />
             </Route>
 
-            {/* Faculty Portal */}
+            {/* Faculty Portal (Shared Live Monitor for Faculty + Admins) */}
             <Route element={<ProtectedRoute allowedRoles={['FACULTY', 'INSTITUTION_ADMIN', 'PLACEMENT_OFFICER']} />}>
               <Route path="/dashboard/faculty" element={<FacultyDashboard />} />
               <Route path="/faculty/classes" element={<FacultySectionsPage />} />

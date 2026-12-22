@@ -23,7 +23,8 @@ export class OpportunityService {
     if (filters.workMode) query.workMode = filters.workMode;
     if (filters.source) query.source = filters.source;
     if (filters.search) {
-      const regex = new RegExp(filters.search, 'i');
+      const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escapeRegex(filters.search.slice(0, 120)), 'i');
       query.$or = [{ title: regex }, { 'company.name': regex }, { 'requirements.skills': regex }];
     }
 

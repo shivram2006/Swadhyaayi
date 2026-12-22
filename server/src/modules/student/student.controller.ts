@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { StudentService } from './student.service';
 import { sendSuccess } from '../../core/utils/response';
-import { UnauthorizedError } from '../../core/utils/appError';
+import { UnauthorizedError, ForbiddenError } from '../../core/utils/appError';
 
 export class StudentController {
   private static getTenantId(req: Request): string {
@@ -60,6 +60,10 @@ export class StudentController {
     try {
       const tenantId = StudentController.getTenantId(req);
       const studentId = Array.isArray(req.params.studentId) ? req.params.studentId[0] : req.params.studentId;
+      // Prevent horizontal privilege escalation (IDOR): students can only fetch their own profile
+      if (req.user?.role === 'STUDENT' && studentId !== req.user.userId) {
+        throw new ForbiddenError('You can only access your own student profile');
+      }
       const student = await StudentService.getStudentById(tenantId, studentId);
       sendSuccess(res, student, 200);
     } catch (error) {

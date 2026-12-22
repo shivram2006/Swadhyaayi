@@ -1,0 +1,49 @@
+# OWASP ZAP Automation Framework — AUTHORIZED STAGING-ONLY ACTIVE SCAN
+# WARNING: Active scanning sends attack payloads.
+# Run ONLY against an isolated staging environment with isolated test DB data.
+# NEVER run against production or any domain you do not own.
+
+env:
+  contexts:
+    - name: "swadhyayi-staging-active"
+      urls:
+        - "http://localhost:5000/api/v1"
+      includePaths:
+        - "http://localhost:5000/api/v1.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*delete.*"
+        - ".*bulk-import.*"
+        - ".*coding/run.*"
+        - ".*coding/submit.*"
+        - ".*subscription/.*"
+  parameters:
+    failOnError: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "swadhyayi-staging-active"
+      maxDuration: 2
+  - type: activeScan
+    parameters:
+      context: "swadhyayi-staging-active"
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 5
+      threadPerHost: 2
+      policy: "Default Policy"
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "testing/reports/zap"
+      reportFile: "zap-active-staging-report.html"
+      reportTitle: "Swadhyayi OWASP ZAP Active Scan Report (Staging Only)"
+      displayReport: false

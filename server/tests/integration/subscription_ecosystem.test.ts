@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from '../../src/app';
 import { generateAccessToken } from '../../src/core/utils/jwt';
 import { Subscription } from '../../src/modules/subscription/subscription.model';
+import { Institution } from '../../src/modules/tenant/tenant.model';
 import { User } from '../../src/modules/user/user.model';
 
 describe('SaaS Subscriptions & License Management API Integration Tests', () => {
@@ -133,6 +134,13 @@ describe('SaaS Subscriptions & License Management API Integration Tests', () => 
       };
       vi.spyOn(Subscription, 'find').mockReturnValue({
         lean: vi.fn().mockResolvedValue([telemetryDoc]),
+      } as any);
+      vi.spyOn(Institution, 'find').mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue([
+            { _id: '60d5ecb8b5c9c614b8e8b999', name: 'NIT Surat', code: 'nit-surat' },
+          ]),
+        }),
       } as any);
 
       const res = await request(app)

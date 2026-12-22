@@ -1,0 +1,42 @@
+# OWASP ZAP Automation Framework — PASSIVE Baseline Plan (Default Safe)
+# Authorized local/staging targets ONLY. Never scan external/third-party domains.
+
+env:
+  contexts:
+    - name: "swadhyayi-local-passive"
+      urls:
+        - "http://localhost:3000"
+        - "http://localhost:5000/api/v1"
+      includePaths:
+        - "http://localhost:3000.*"
+        - "http://localhost:5000/api/v1.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*delete.*"
+        - ".*subscription/student/activate.*"
+        - ".*subscription/upgrade.*"
+  parameters:
+    failOnError: false
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "swadhyayi-local-passive"
+      maxDuration: 2
+      maxDepth: 3
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-passive-report.html"
+      reportTitle: "Swadhyayi OWASP ZAP Passive Scan Report"
+      displayReport: false

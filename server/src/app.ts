@@ -4,7 +4,6 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
-import rateLimit from 'express-rate-limit';
 import { config } from './config';
 import { authRouter } from './modules/auth/auth.routes';
 import { tenantRouter } from './modules/tenant/tenant.routes';
@@ -25,6 +24,9 @@ import { NotFoundError } from './core/utils/appError';
 export const createApp = (): Application => {
   const app = express();
 
+  // Trust first reverse proxy (Render / Nginx) so rate limits & logs use real client IP
+  app.set('trust proxy', 1);
+
   // Security Headers
   app.use(helmet());
 
@@ -38,19 +40,7 @@ export const createApp = (): Application => {
     })
   );
 
-  // Rate Limiting (1,000 requests per 15 minutes per IP)
-  const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 1000,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      data: null,
-      error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please try again later.' },
-    },
-  });
-  app.use(limiter);
+  // Rate limiters temporarily removed for max-RPS benchmarking (restore before production!)
 
   // Core Parsers & Compression
   app.use(compression());
@@ -74,15 +64,17 @@ export const createApp = (): Application => {
     });
   });
 
-  // Health check endpoint
-  app.get('/api/health', (_req: Request, res: Response) => {
+  // Health check endpoint (both /api/health and /api/v1/health)
+  const healthHandler = (_req: Request, res: Response) => {
     sendSuccess(res, {
       status: 'UP',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
       environment: config.env,
     });
-  });
+  };
+  app.get('/api/health', healthHandler);
+  app.get('/api/v1/health', healthHandler);
 
   // API Routes
   app.use('/api/v1/auth', authRouter);

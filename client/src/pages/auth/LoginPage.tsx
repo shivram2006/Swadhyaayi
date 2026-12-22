@@ -11,6 +11,8 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [forgotNotice, setForgotNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -79,7 +81,10 @@ export const LoginPage: React.FC = () => {
 
             <Input
               label="Institutional Email"
+              id="login-email"
+              name="email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. rahul.sharma@nitsurat.ac.in"
@@ -89,7 +94,10 @@ export const LoginPage: React.FC = () => {
 
             <Input
               label="Password"
+              id="login-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -99,13 +107,30 @@ export const LoginPage: React.FC = () => {
 
             <div className="flex items-center justify-between text-xs">
               <label className="flex items-center gap-2 text-slate-400 cursor-pointer">
-                <input type="checkbox" className="rounded bg-slate-800 border-slate-700 text-brand-600 focus:ring-brand-500" />
+                <input
+                  type="checkbox"
+                  id="remember-me"
+                  name="rememberMe"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="rounded bg-slate-800 border-slate-700 text-brand-600 focus:ring-brand-500"
+                />
                 Remember me
               </label>
-              <a href="#forgot" className="text-brand-400 hover:text-brand-300 font-medium">
+              <button
+                type="button"
+                onClick={() => setForgotNotice((prev) => !prev)}
+                className="text-brand-400 hover:text-brand-300 font-medium"
+              >
                 Forgot password?
-              </a>
+              </button>
             </div>
+
+            {forgotNotice && (
+              <div className="p-2.5 text-xs rounded-lg bg-[#232325] border border-white/[0.08] text-[#a1a1a6]">
+                Password resets are managed by your college administrator. Please contact your Placement Officer or Faculty coordinator.
+              </div>
+            )}
 
             <Button
               type="submit"
@@ -118,18 +143,25 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          {/* Student Registration CTA */}
-          <div className="mt-6 pt-5 border-t border-slate-800 text-center">
+          {/* Registration CTAs */}
+          <div className="mt-6 pt-5 border-t border-slate-800 text-center space-y-2">
             <p className="text-xs text-slate-400">
               New Student?{' '}
               <Link to="/register-student" className="text-brand-400 hover:text-brand-300 font-semibold underline underline-offset-2">
                 Register Here
               </Link>
             </p>
+            <p className="text-xs text-slate-500">
+              Onboarding a college?{' '}
+              <Link to="/register-institution" className="text-slate-300 hover:text-white underline underline-offset-2">
+                Register Institution
+              </Link>
+            </p>
           </div>
         </Card>
 
-        {/* Demo Fast-Switcher Card */}
+        {/* Demo Fast-Switcher Card (hidden in prod unless VITE_ENABLE_DEMO_LOGIN=true) */}
+        {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
         <div className="mt-6 p-4 rounded-xl border border-white/[0.08] bg-[#19191b]">
           <div className="flex items-center gap-2 mb-3 text-xs font-medium text-[#a1a1a6]">
             <ShieldCheck className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} />
@@ -177,6 +209,7 @@ export const LoginPage: React.FC = () => {
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

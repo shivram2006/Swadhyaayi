@@ -68,6 +68,8 @@ describe('Institutional Test & Live Proctoring API Integration Tests', () => {
         }),
       } as any);
 
+      vi.spyOn(AssessmentSession, 'aggregate').mockResolvedValue([] as any);
+
       vi.spyOn(User, 'findById').mockReturnValue({
         select: vi.fn().mockReturnValue({
           lean: vi.fn().mockResolvedValue({
@@ -269,6 +271,9 @@ describe('Institutional Test & Live Proctoring API Integration Tests', () => {
         lean: vi.fn().mockResolvedValue([
           { _id: '60d5ecb8b5c9c614b8e8bf01', correctOptionId: 'B' },
         ]),
+      } as any);
+      vi.spyOn(QuestionCoding, 'find').mockReturnValue({
+        lean: vi.fn().mockResolvedValue([]),
       } as any);
       vi.spyOn(User, 'findByIdAndUpdate').mockResolvedValue({} as any);
 

@@ -1,23 +1,48 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardDescription } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
-import { Shield, Building2, Users, Cpu, Activity, CheckCircle2 } from 'lucide-react';
+import { Button } from '../../components/common/Button';
+import { Shield, Building2, Users, Activity, CheckCircle2, CreditCard, ArrowRight } from 'lucide-react';
 
 export const SuperAdminDashboard: React.FC = () => {
+  const [telemetry, setTelemetry] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    axios
+      .get('/subscriptions/admin/telemetry')
+      .then((res) => {
+        if (res.data?.success) setTelemetry(res.data.data);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const subs: any[] = telemetry?.subscriptions || [];
+
   return (
     <div className="space-y-8">
       {/* Top Banner */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-rose-950/30 via-slate-900 to-slate-900 border border-rose-500/20 flex justify-between items-center">
+      <div className="p-6 rounded-2xl bg-gradient-to-r from-rose-950/30 via-slate-900 to-slate-900 border border-rose-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Shield className="w-5 h-5 text-rose-400" />
             <h1 className="text-2xl font-bold text-white tracking-tight">SaaS Super Admin Telemetry</h1>
           </div>
           <p className="text-xs text-slate-400">
-            Global Platform Governance, Multi-Tenant Health & Subscription Quota Control
+            Live Multi-Tenant Licensing, Seat Utilization &amp; Platform Revenue
           </p>
         </div>
-        <Badge variant="danger">Super Admin Root</Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="danger">Super Admin Root</Badge>
+          <Link to="/super/subscriptions">
+            <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
+              Manage Licenses
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Global Metrics */}
@@ -27,9 +52,11 @@ export const SuperAdminDashboard: React.FC = () => {
             <Building2 className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Colleges Onboarded</p>
-            <h3 className="text-2xl font-bold text-white mt-0.5">18 Institutions</h3>
-            <p className="text-xs text-emerald-400 font-medium">100% SLA uptime</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Subscribed Colleges</p>
+            <h3 className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              {loading ? '—' : telemetry?.totalSubscribedColleges ?? 0}
+            </h3>
+            <p className="text-xs text-slate-400">Live tenant records</p>
           </div>
         </Card>
 
@@ -38,20 +65,28 @@ export const SuperAdminDashboard: React.FC = () => {
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Students</p>
-            <h3 className="text-2xl font-bold text-white mt-0.5">14,280</h3>
-            <p className="text-xs text-slate-400">Across 74 Batches</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Seats Utilized</p>
+            <h3 className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              {loading ? '—' : telemetry?.totalSeatsUtilized ?? 0}
+            </h3>
+            <p className="text-xs text-slate-400 tabular-nums">
+              of {telemetry?.totalSeatCapacity ?? 0} capacity
+            </p>
           </div>
         </Card>
 
         <Card className="flex items-center gap-4">
           <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-            <Cpu className="w-6 h-6" />
+            <CreditCard className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Code Submissions Today</p>
-            <h3 className="text-2xl font-bold text-white mt-0.5">28,491</h3>
-            <p className="text-xs text-slate-400">Judge0 Sandboxed</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Annual Revenue (ARR)</p>
+            <h3 className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              {loading ? '—' : `₹${(telemetry?.annualRecurringRevenue ?? 0).toLocaleString('en-IN')}`}
+            </h3>
+            <p className="text-xs text-slate-400 tabular-nums">
+              MRR: ₹{(telemetry?.monthlyRecurringRevenue ?? 0).toLocaleString('en-IN')}
+            </p>
           </div>
         </Card>
 
@@ -60,79 +95,50 @@ export const SuperAdminDashboard: React.FC = () => {
             <Activity className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Avg API Latency</p>
-            <h3 className="text-2xl font-bold text-white mt-0.5">38ms</h3>
-            <p className="text-xs text-emerald-400 font-medium">Redis Cached</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Platform Status</p>
+            <h3 className="text-2xl font-bold text-white mt-0.5">Online</h3>
+            <p className="text-xs text-emerald-400 font-medium">API connected</p>
           </div>
         </Card>
       </div>
 
-      {/* System Health & Global Question Bank Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Tenant Health Status</CardTitle>
-              <CardDescription>Active institutional subscriptions and resource usage</CardDescription>
-            </div>
-          </CardHeader>
-          <div className="divide-y divide-slate-800 text-xs">
-            {[
-              { name: 'National Institute of Tech, Surat', code: 'nit-surat', plan: 'Enterprise', students: '2,400', status: 'Healthy' },
-              { name: 'Indian Institute of Info Tech', code: 'iiit-h', plan: 'Enterprise', students: '1,800', status: 'Healthy' },
-              { name: 'Vellore Tech University', code: 'vtu', plan: 'Professional', students: '950', status: 'Healthy' },
-            ].map((tenant, idx) => (
-              <div key={idx} className="py-3 flex justify-between items-center">
+      {/* Live Tenant Health */}
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Institutional Licenses</CardTitle>
+            <CardDescription>Live active subscriptions pulled directly from MongoDB</CardDescription>
+          </div>
+        </CardHeader>
+        <div className="divide-y divide-slate-800 text-xs">
+          {loading ? (
+            <div className="py-6 text-center text-slate-400">Loading tenant telemetry...</div>
+          ) : subs.length === 0 ? (
+            <div className="py-6 text-center text-slate-400">No institutional subscriptions registered yet.</div>
+          ) : (
+            subs.map((sub, idx) => (
+              <div key={sub._id || idx} className="py-3 flex flex-wrap justify-between items-center gap-2">
                 <div>
-                  <p className="font-semibold text-slate-200">{tenant.name}</p>
-                  <p className="text-[11px] font-mono text-slate-500">ID: {tenant.code} • {tenant.students} Students</p>
+                  <p className="font-semibold text-slate-200">
+                    {sub.institutionName || sub.institutionId}
+                    {sub.institutionCode ? <span className="ml-2 text-[11px] font-mono font-normal text-slate-400">({sub.institutionCode})</span> : null}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500">
+                    {sub.activeSeatsUsed ?? 0} / {sub.seatLimit === 0 ? 'Unlimited' : sub.seatLimit} Seats · ₹{(sub.pricing?.amount || 0).toLocaleString('en-IN')} / {sub.billingCycle?.toLowerCase()}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="brand" size="sm">{tenant.plan}</Badge>
-                  <Badge variant="success" size="sm">
+                  <Badge variant="brand" size="sm">{sub.tier}</Badge>
+                  <Badge variant={sub.status === 'ACTIVE' ? 'success' : 'warning'} size="sm">
                     <CheckCircle2 className="w-3 h-3 mr-1" />
-                    {tenant.status}
+                    {sub.status}
                   </Badge>
                 </div>
               </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Global Question Bank Governance</CardTitle>
-              <CardDescription>Shared pool of vetted DSA and aptitude problems</CardDescription>
-            </div>
-          </CardHeader>
-          <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 flex justify-between items-center">
-              <div>
-                <p className="font-semibold text-slate-200">DSA & Coding Questions</p>
-                <p className="text-[11px] text-slate-500">Classified by 28 patterns, 16 verified companies</p>
-              </div>
-              <span className="font-mono font-bold text-brand-400">1,240 Problems</span>
-            </div>
-
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 flex justify-between items-center">
-              <div>
-                <p className="font-semibold text-slate-200">Aptitude & Technical MCQs</p>
-                <p className="text-[11px] text-slate-500">Quant, Logical, Verbal, Core CS</p>
-              </div>
-              <span className="font-mono font-bold text-cyan-400">3,850 MCQs</span>
-            </div>
-
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 flex justify-between items-center">
-              <div>
-                <p className="font-semibold text-slate-200">Career Roadmaps</p>
-                <p className="text-[11px] text-slate-500">Full Stack, AI/ML, Cloud, SDE, DevOps</p>
-              </div>
-              <span className="font-mono font-bold text-emerald-400">19 Tracks</span>
-            </div>
-          </div>
-        </Card>
-      </div>
+            ))
+          )}
+        </div>
+      </Card>
     </div>
   );
 };

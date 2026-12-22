@@ -141,7 +141,7 @@ export const LeaderboardPage: React.FC = () => {
               <div>
                 <div className="text-xs text-slate-400 font-medium">Your Standing in {scope} Scope</div>
                 <div className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>Top {myRank.percentile}% Percentile</span>
+                  <span>Top {myRank.percentile}%</span>
                   <span className="text-slate-500">•</span>
                   <span className="text-amber-400 font-mono">{myRank.score} pts</span>
                 </div>
