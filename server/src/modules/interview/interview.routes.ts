@@ -1,5 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { Types } from 'mongoose';
 import { authenticateToken } from '../../core/middleware/authMiddleware';
+import { MockInterviewResult } from './interview.model';
 import { Readable } from 'stream';
 
 export const interviewRouter = Router();
@@ -302,27 +304,127 @@ interviewRouter.post('/evaluate', async (req: Request, res: Response) => {
     );
   }
 
+  const payload = {
+    interviewType: (interviewType === 'technical' ? 'technical' : 'hr') as 'hr' | 'technical',
+    role,
+    overallScore,
+    grade,
+    verdict,
+    answeredCount,
+    totalQuestions: questions.length,
+    metrics: {
+      communicationScore,
+      technicalOrRoleFitScore,
+      completenessScore,
+      clarityScore,
+    },
+    strengths,
+    improvements,
+    perQuestionFeedback,
+  };
+
+  let savedId: string | undefined;
+  const userId = req.user?.userId;
+  const institutionId = req.user?.institutionId;
+  if (userId && institutionId && Types.ObjectId.isValid(userId) && Types.ObjectId.isValid(institutionId)) {
+    try {
+      const saved = await MockInterviewResult.create({
+        userId: new Types.ObjectId(userId),
+        institutionId: new Types.ObjectId(institutionId),
+        ...payload,
+      });
+      savedId = saved._id.toString();
+    } catch (err) {
+      console.error('[INTERVIEW_RESULT_SAVE_ERROR]', err);
+    }
+  }
+
   res.json({
     success: true,
     data: {
-      interviewType,
-      role,
-      overallScore,
-      grade,
-      verdict,
-      answeredCount,
-      totalQuestions: questions.length,
-      metrics: {
-        communicationScore,
-        technicalOrRoleFitScore,
-        completenessScore,
-        clarityScore,
-      },
-      strengths,
-      improvements,
-      perQuestionFeedback,
+      resultId: savedId,
+      ...payload,
     },
   });
+});
+
+// List authenticated student's own mock interview history (scoped to user + institution)
+interviewRouter.get('/results', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.user?.userId;
+    const institutionId = req.user?.institutionId;
+    if (!userId || !institutionId || !Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(institutionId)) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Valid user and institution context required' } });
+      return;
+    }
+
+    const results = await MockInterviewResult.find({
+      userId: new Types.ObjectId(userId),
+      institutionId: new Types.ObjectId(institutionId),
+    })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean();
+
+    res.json({ success: true, data: results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Fetch single mock interview result with strict ownership + tenant isolation
+interviewRouter.get('/results/:resultId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const resultId = Array.isArray(req.params.resultId) ? req.params.resultId[0] : req.params.resultId;
+    if (!Types.ObjectId.isValid(resultId)) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid result identifier' } });
+      return;
+    }
+
+    const doc = await MockInterviewResult.findById(resultId).lean();
+    if (!doc) {
+      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Interview result not found' } });
+      return;
+    }
+
+    const sameUser = doc.userId?.toString() === req.user?.userId;
+    const sameTenant = doc.institutionId?.toString() === req.user?.institutionId;
+    if (!sameUser || !sameTenant) {
+      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied to another student interview result' } });
+      return;
+    }
+
+    res.json({ success: true, data: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Delete own mock interview result
+interviewRouter.delete('/results/:resultId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const resultId = Array.isArray(req.params.resultId) ? req.params.resultId[0] : req.params.resultId;
+    if (!Types.ObjectId.isValid(resultId)) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid result identifier' } });
+      return;
+    }
+
+    const doc = await MockInterviewResult.findById(resultId).lean();
+    if (!doc) {
+      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Interview result not found' } });
+      return;
+    }
+
+    if (doc.userId?.toString() !== req.user?.userId || doc.institutionId?.toString() !== req.user?.institutionId) {
+      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Cannot delete another student interview result' } });
+      return;
+    }
+
+    await MockInterviewResult.deleteOne({ _id: doc._id });
+    res.json({ success: true, data: { deleted: true } });
+  } catch (err) {
+    next(err);
+  }
 });
 
 interviewRouter.post('/prerender-basics', async (_req: Request, res: Response, next: NextFunction) => {
