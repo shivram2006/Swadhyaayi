@@ -1,0 +1,53 @@
+env:
+  contexts:
+    - name: "swadhyayi-local-docker-active"
+      urls:
+        - "http://127.0.0.1:5000/api/v1/health"
+        - "http://127.0.0.1:5000/api/v1/auth/institutions"
+        - "http://127.0.0.1:5000/api/v1/auth/csrf-token"
+      includePaths:
+        - "http://127.0.0.1:5000/api/v1.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*delete.*"
+        - ".*bulk-import.*"
+        - ".*coding/run.*"
+        - ".*coding/submit.*"
+        - ".*subscription/.*"
+  parameters:
+    failOnError: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "swadhyayi-local-docker-active"
+      maxDuration: 1
+  - type: activeScan
+    parameters:
+      context: "swadhyayi-local-docker-active"
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 3
+      threadPerHost: 2
+      policy: "Default Policy"
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-active-local.json"
+      reportTitle: "Swadhyayi OWASP ZAP Active Scan Report (Local Docker DB)"
+      displayReport: false
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-active-local.html"
+      reportTitle: "Swadhyayi OWASP ZAP Active Scan Report (Local Docker DB)"
+      displayReport: false

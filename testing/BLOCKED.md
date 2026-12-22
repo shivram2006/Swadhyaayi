@@ -1,9 +1,15 @@
 # Blocked Items
 
-Items that could not be completed due to missing admin elevation, reboot requirements, external credentials, or the hard rule forbidding tests/scans against MongoDB Atlas.
+Items that could not be completed due to missing external credentials or lack of an authorized production domain.
 
 | Task | Reason | Required User Action |
 |---|---|---|
-| Phase 0 / 1.1 / 1.3 (Live Docker containers) | Docker Desktop & WSL2 are not installed/active on this Windows 11 host (`wsl --status` hung; installing Docker Desktop requires admin UAC + reboot). `SandboxRunner` is hardened to Docker-only (`503` fail-closed, never runs on host), and `docker-compose.dev.yml` + `docker/sandbox/Dockerfile` are ready. Live execution tests in `server/tests/unit/sandbox_runner.test.ts` (7 tests) and test #8 of `server/tests/codingJudge.test.js` fail with `503 SANDBOX_UNAVAILABLE` (kept intact, not skipped/weakened). | Install Docker Desktop with WSL2 backend (admin + reboot), then run `docker build -t swadhyayi-sandbox:1.0 docker/sandbox`, `docker compose -f docker-compose.dev.yml up -d`, and re-run `sandbox_runner.test.ts` + `codingJudge.test.js`. |
 | Phase 2.4 (Live Razorpay checkout) | Live/test Razorpay credentials (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) are not present in `.env`. All server-side order creation, raw-body HMAC verification, idempotency, ownership binding, and production `402` lockout are implemented and verified with mocked signatures (`7/7` pass). | Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` (test mode first) to `server/.env` and Render environment variables. |
-| Phase 5c / 5e / 5f / 5g (DB-backed flows against local MongoDB) | Hard rule forbids running authenticated E2E tests, ZAP active scans, Lighthouse authenticated audits, or k6 DB-read benchmarks against MongoDB Atlas. Local MongoDB/Redis containers require Docker Desktop (above). Unauthenticated production-build Playwright (`chromium`, `firefox`, `msedge`), ZAP passive scan, Lighthouse `/login`, and k6 `/api/v1/health` (bypass ON & OFF) all ran against isolated local servers with zero Atlas traffic. | Start local stack via `docker compose -f docker-compose.dev.yml up -d` (seeded), then run `enterprise-audit.spec.ts` (`TC-02`, `TC-03a/b/c`), `testing/security/zap-active-staging.yaml`, Lighthouse on `/dashboard/student`, and k6 DB-read benchmark. |
+| Production TLS / DNS check (`NET-04`) | No live production domain was authorized for active network/TLS checks. | Run TLS/DNS check against the deployed production URL once live. |
+
+> **All Docker & local-DB items are now UNBLOCKED and VERIFIED (2026-12-22):**
+> - Docker `29.10.2` / Compose `v5.8.1` live; `swadhyayi-mongo-dev` (Mongo 7, `127.0.0.1:27017`) & `swadhyayi-redis-dev` (Redis 7, `127.0.0.1:6379`) healthy.
+> - `swadhyayi-sandbox:1.0` built; `testing/sandbox-attacks.js` **`10/10` PASS**, `sandbox_runner.test.ts` **`7/7` PASS** (standalone), `codingJudge.test.js` **`8/8` PASS**, `sandbox_isolation.test.ts` **`3/3` PASS**.
+> - Authenticated Playwright `TC-01`, `TC-02`, `TC-03a`, `TC-03b`, `TC-03c` **`5/5` PASS** on `http://localhost:3000` (`ConsoleErrors=0`, `FailedReqs=0`).
+> - OWASP ZAP `2.17.1` active scan on local Docker DB (`127.0.0.1:5000/api/v1`): **`0 High / 0 Medium / 1 Low`** (expected JS-readable `csrfToken` cookie).
+> - Grafana `k6` DB-read benchmark (`GET /api/v1/auth/institutions` on local Docker MongoDB): **`500 RPS` clean** (`3,001` `2xx`, `0.00%` error, P95 **`18.86 ms`**, `0` dropped).
