@@ -13,8 +13,8 @@
 | 2.8 | Demo login absent from prod `dist/` | DONE | Rebuilt `client/dist/`; grep for `Password@123`, `student1@nit.ac.in`, `Demo quick-login` returned `0` matches (`DIST_CLEAN_NO_DEMO_CREDS`). |
 | 3.9 | HttpOnly/Secure/SameSite refresh cookie + rotation + CSRF + in-memory access token | DONE | Removed all `localStorage` tokens from `AuthContext.tsx`; refresh token HttpOnly cookie-only (`path: /api/v1/auth`, `sameSite: lax`, `secure` in prod) + double-submit `X-CSRF-Token` verified timing-safely. `auth_cookie_csrf.test.ts` 4/4 + `api_auth_rbac.test.ts` 9/9 pass. |
 | 3.10 | `React.lazy()` + `Suspense` route splitting (before/after login JS size) | DONE | Login initial JS: **`813.53 kB → 372.17 kB`** (`-54.3%` raw; gzip `209.15 kB → 117.99 kB`, `-43.6%`; `index` chunk `531.36 kB → 90.00 kB`, `-83.1%`). |
-| 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | PENDING | — |
-| 3.12 | Bind Vite dev server to `127.0.0.1` | PENDING | — |
+| 3.11 | Persist AI Mock Interview results in MongoDB (scoped + ownership test) | DONE | Added `MockInterviewResult` model, `GET/DELETE /results`, saved on `/evaluate`. `interview_results.test.ts` 3/3 pass (verifies user+tenant ownership). |
+| 3.12 | Bind Vite dev server to `127.0.0.1` | DONE | Changed `server.host` in `client/vite.config.ts` to `'127.0.0.1'`. |
 | 3.13 | `avatar-engine` venv + `pytest` passing | PENDING | — |
 | 4.14 | Self-host Google Fonts & remove from CSP | PENDING | — |
 | 4.15 | Fix remaining form `id`/`name` warnings | PENDING | — |
