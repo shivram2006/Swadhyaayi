@@ -26,22 +26,24 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20.x
+      - name: Setup Node.js 20.19+
         uses: actions/setup-node@v4
         with:
-          node-version: 20.x
+          node-version: '20.19.0'
           cache: 'npm'
 
       - name: Install Monorepo Dependencies
         run: npm ci
 
-      - name: Run Server Automated Tests (151+ Vitest Tests)
+      - name: Build Hardened Sandbox Docker Image
+        run: docker build -t swadhyayi-sandbox:1.0 docker/sandbox
+
+      - name: Run Server Automated Tests
         run: npm run test --workspace=server
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://localhost:27017/swadhyayi-test
-          REDIS_HOST: localhost
-          REDIS_PORT: 6379
+          REDIS_URL: redis://localhost:6379
           JWT_ACCESS_SECRET: test_jwt_access_secret_key_1234567890
           JWT_REFRESH_SECRET: test_jwt_refresh_secret_key_1234567890
 
@@ -65,3 +67,10 @@ jobs:
 
       - name: Validate Docker Compose Configuration
         run: docker compose config
+        env:
+          MONGO_ROOT_USER: ci_mongo_user
+          MONGO_ROOT_PASSWORD: ci_mongo_password_dummy
+          REDIS_PASSWORD: ci_redis_password_dummy
+          JWT_ACCESS_SECRET: ci_jwt_access_secret_dummy_32chars_min
+          JWT_REFRESH_SECRET: ci_jwt_refresh_secret_dummy_32chars_min
+          SANDBOX_WORKER_SECRET: ci_sandbox_worker_secret_dummy
