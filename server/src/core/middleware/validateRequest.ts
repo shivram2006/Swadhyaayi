@@ -1,11 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodError } from 'zod';
+import { ZodObject, ZodError } from 'zod';
 import { ValidationError } from '../utils/appError';
 
-export const validateRequest = (schema: AnyZodObject) => {
+export const validateRequest = (schema: ZodObject<any>) => {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
-      const parsed = await schema.parseAsync({
+      const parsed: any = await schema.parseAsync({
         body: req.body,
         query: req.query,
         params: req.params,

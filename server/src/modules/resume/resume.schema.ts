@@ -13,7 +13,12 @@ export const personalInfoSchema = z.object({
     codeforces: z.string().optional().default(''),
     hackerrank: z.string().optional().default(''),
     swadhyayi: z.string().optional().default(''),
-  }).optional().default({}),
+  }).optional().default({
+    leetcode: '',
+    codeforces: '',
+    hackerrank: '',
+    swadhyayi: '',
+  }),
 });
 
 export const educationItemSchema = z.object({
@@ -69,7 +74,13 @@ export const createResumeSchema = z.object({
   personalInfo: personalInfoSchema,
   summary: z.string().optional().default(''),
   education: z.array(educationItemSchema).optional().default([]),
-  skills: skillsSchema.optional().default({}),
+  skills: skillsSchema.optional().default({
+    languages: [],
+    frameworks: [],
+    databases: [],
+    toolsAndCloud: [],
+    coreFundamentals: [],
+  }),
   experience: z.array(experienceItemSchema).optional().default([]),
   projects: z.array(projectItemSchema).optional().default([]),
   certifications: z.array(certificationItemSchema).optional().default([]),
