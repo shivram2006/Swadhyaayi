@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { createApp } from './app';
 import { config } from './config';
 import { closeRateLimitRedis } from './core/middleware/rateLimiters';
-import { SandboxRunner } from './modules/coding/runner/sandboxRunner';
+import { CodeExecutor } from './modules/coding/runner/codeExecutor';
 
 const workerCount = Math.max(1, parseInt(process.env.WEB_CONCURRENCY || '1', 10));
 
@@ -15,12 +15,17 @@ const connectWithRetry = async () => {
     Math.max(1, Math.ceil(parseInt(process.env.MONGO_MIN_POOL_SIZE || '5', 10) / workerCount))
   );
 
+  // Fail fast on queries while MongoDB is disconnected instead of buffering for 10s
+  mongoose.set('bufferCommands', false);
+
+  let attempt = 0;
   while (true) {
     try {
+      attempt += 1;
       console.log(
         `[SWADHYAYI] [pid=${process.pid}] Connecting to MongoDB at:`,
         config.mongoUri.replace(/:([^:@]+)@/, ':****@'),
-        `(pool=${perWorkerMinPool}..${perWorkerMaxPool})`
+        `(pool=${perWorkerMinPool}..${perWorkerMaxPool}, attempt=${attempt})`
       );
       await mongoose.connect(config.mongoUri, {
         serverSelectionTimeoutMS: 5000,
@@ -39,30 +44,42 @@ const connectWithRetry = async () => {
 
 const startWorker = async () => {
   try {
-    // Divide per-process sandbox concurrency evenly across cluster workers
-    const totalSandboxConc = Math.max(1, parseInt(process.env.SANDBOX_MAX_CONCURRENCY || '4', 10));
-    SandboxRunner.setConcurrencyLimits(Math.max(1, Math.floor(totalSandboxConc / workerCount)));
-
-    await connectWithRetry();
+    CodeExecutor.validateConfig();
 
     const app = createApp();
-    // Socket backlog 4096 & keep-alive > typical reverse-proxy idle timeout (65s)
+    // Listen immediately so /api/health & /api/ready respond while MongoDB connects in background
     const server = app.listen(config.port, config.host, 4096, () => {
       console.log(
-        `[SWADHYAYI] [pid=${process.pid}] Running in ${config.env} mode on http://${config.host}:${config.port}`
+        `[SWADHYAYI] [pid=${process.pid}] Running in ${config.env} mode on http://${config.host}:${config.port} (codeExec=${CodeExecutor.getProvider()})`
       );
     });
     server.keepAliveTimeout = 70_000;
     server.headersTimeout = 75_000;
 
+    // Connect to MongoDB in the background (with retry)
+    void connectWithRetry();
+
     const shutdown = async (signal: string) => {
       console.log(`[SWADHYAYI] [pid=${process.pid}] ${signal} received. Shutting down gracefully...`);
+      const forceTimer = setTimeout(() => {
+        console.error(`[SWADHYAYI] [pid=${process.pid}] Graceful shutdown timed out (25s). Exiting.`);
+        process.exit(1);
+      }, 25_000);
+      forceTimer.unref();
+
       server.close(async () => {
-        await closeRateLimitRedis();
-        await mongoose.connection.close();
-        process.exit(0);
+        try {
+          await closeRateLimitRedis();
+          if (mongoose.connection.readyState !== 0) {
+            await mongoose.connection.close();
+          }
+          clearTimeout(forceTimer);
+          process.exit(0);
+        } catch {
+          clearTimeout(forceTimer);
+          process.exit(1);
+        }
       });
-      setTimeout(() => process.exit(1), 10_000).unref();
     };
 
     process.on('SIGTERM', () => shutdown('SIGTERM'));
