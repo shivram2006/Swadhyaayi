@@ -5,6 +5,8 @@ import jwt from 'jsonwebtoken';
 import {
   isLoadTestBypassActive,
   rateLimitKeyGenerator,
+  loginEmailIpKeyGenerator,
+  normalizeAndHashEmail,
   createLimiter,
   createRedisManager,
 } from '../../src/core/middleware/rateLimiters';
@@ -136,5 +138,40 @@ describe('Redis-Backed Rate Limiters', () => {
     const keys = await manager.client!.keys(`rl:${prefix}:*`);
     if (keys.length) await manager.client!.del(...keys);
     await manager.close();
+  });
+
+  it('limits 11th failed login per normalized+hashed email+IP without blocking a different email on same IP', async () => {
+    const app = express();
+    app.set('trust proxy', 1);
+    app.use(express.json());
+    const emailIpLimiter = createLimiter({
+      prefix: 'login_test',
+      windowMs: 60_000,
+      max: 10,
+      keyGenerator: loginEmailIpKeyGenerator,
+      skipSuccessfulRequests: true,
+      message: 'Too many failed logins',
+    });
+    app.post('/login', emailIpLimiter, (req, res) => {
+      if (req.body?.password === 'ok') return res.status(200).json({ ok: true });
+      return res.status(401).json({ ok: false });
+    });
+
+    process.env.NODE_ENV = 'test';
+    process.env.LOAD_TEST = 'false';
+
+    // Hash should normalize casing & whitespace
+    expect(normalizeAndHashEmail('  Alice@MIT.edu ')).toBe(normalizeAndHashEmail('alice@mit.edu'));
+    expect(normalizeAndHashEmail('alice@mit.edu')).not.toContain('alice');
+
+    for (let i = 0; i < 10; i++) {
+      expect((await request(app).post('/login').send({ email: 'alice@mit.edu', password: 'bad' })).status).toBe(401);
+    }
+    // 11th failed attempt (even with different case/whitespace) returns 429
+    expect((await request(app).post('/login').send({ email: ' ALICE@mit.edu ', password: 'bad' })).status).toBe(429);
+
+    // Different email on the EXACT same IP still works (shared college lab)
+    expect((await request(app).post('/login').send({ email: 'bob@mit.edu', password: 'bad' })).status).toBe(401);
+    expect((await request(app).post('/login').send({ email: 'bob@mit.edu', password: 'ok' })).status).toBe(200);
   });
 });

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AssessmentController } from './assessment.controller';
 import { authenticateToken } from '../../core/middleware/authMiddleware';
 import { requireRoles } from '../../core/middleware/rbacMiddleware';
+import { codeExecLimiter } from '../../core/middleware/rateLimiters';
 
 const router = Router();
 
@@ -44,7 +45,7 @@ router.delete(
 router.post('/:id/start', requireRoles('STUDENT'), AssessmentController.startSession);
 router.post('/:id/telemetry', requireRoles('STUDENT'), AssessmentController.recordTelemetry);
 router.post('/:id/save-answer', requireRoles('STUDENT'), AssessmentController.saveAnswer);
-router.post('/:id/run-code', requireRoles('STUDENT'), AssessmentController.runCode);
+router.post('/:id/run-code', requireRoles('STUDENT'), codeExecLimiter, AssessmentController.runCode);
 router.post('/:id/submit', requireRoles('STUDENT'), AssessmentController.submitAssessment);
 
 // Faculty / TPO Proctoring & Analytics

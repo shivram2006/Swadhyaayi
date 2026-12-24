@@ -137,6 +137,74 @@ export const AssessmentArenaPage: React.FC = () => {
   const [selectedLanguage, setSelectedLanguage] = useState<string>('python');
   const [codeByLangByQuestion, setCodeByLangByQuestion] = useState<Record<string, Record<string, string>>>({});
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const pendingSavesRef = React.useRef<Record<string, any>>({});
+  const retryTimerRef = React.useRef<number | null>(null);
+
+  const persistAnswerLocally = (qId: string, payload: any) => {
+    try {
+      const storageKey = `sw_pending_answers_${id}`;
+      const existing = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      existing[qId] = payload;
+      localStorage.setItem(storageKey, JSON.stringify(existing));
+    } catch {
+      // ignore storage quota issues
+    }
+  };
+
+  const clearLocalPendingAnswer = (qId: string) => {
+    try {
+      const storageKey = `sw_pending_answers_${id}`;
+      const existing = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      delete existing[qId];
+      if (Object.keys(existing).length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(existing));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const flushPendingSaves = () => {
+    const entries = Object.entries(pendingSavesRef.current);
+    if (entries.length === 0) return;
+    entries.forEach(([qId, payload]) => {
+      saveAnswerWithRetry(payload, qId, true);
+    });
+  };
+
+  const saveAnswerWithRetry = async (payload: any, qIdStr: string, quiet = false): Promise<boolean> => {
+    pendingSavesRef.current[qIdStr] = payload;
+    persistAnswerLocally(qIdStr, payload);
+    try {
+      await axios.post(`/assessments/${id}/save-answer`, payload);
+      delete pendingSavesRef.current[qIdStr];
+      clearLocalPendingAnswer(qIdStr);
+      return true;
+    } catch (err: any) {
+      if (err?.response?.status === 429) {
+        const retryHeader = Number(err.response.headers?.['retry-after']);
+        const delayMs = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader * 1000 : 3000;
+        if (!quiet) {
+          setSaveStatus(`Saved locally — retrying in ${Math.ceil(delayMs / 1000)}s`);
+        }
+        if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = window.setTimeout(() => {
+          flushPendingSaves();
+        }, delayMs);
+        return false;
+      }
+      if (!quiet) console.error('Save answer error:', err);
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
   // Execution & Console states
   const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'custom' | 'result'>('testcases');
@@ -327,14 +395,16 @@ export const AssessmentArenaPage: React.FC = () => {
     };
     setAnswers(updated);
 
-    // Auto-save in background
-    axios
-      .post(`/assessments/${id}/save-answer`, {
+    // Auto-save in background (kept locally & retried after Retry-After on 429)
+    saveAnswerWithRetry(
+      {
         questionId: currentQ.questionId,
         type: currentQ.type,
         selectedOptionId: optionId,
-      })
-      .catch((e) => console.error('Save answer error:', e));
+      },
+      qIdStr,
+      true
+    );
   };
 
   const handleLanguageChange = (newLang: string) => {
@@ -380,15 +450,17 @@ export const AssessmentArenaPage: React.FC = () => {
       },
     }));
 
-    // Auto-save draft
-    axios
-      .post(`/assessments/${id}/save-answer`, {
+    // Auto-save draft (kept locally & retried after Retry-After on 429)
+    saveAnswerWithRetry(
+      {
         questionId: currentQ.questionId,
         type: 'CODING',
         code: langCode,
         language: newLang,
-      })
-      .catch((e) => console.error('Save code draft error:', e));
+      },
+      qIdStr,
+      true
+    );
   };
 
   const handleCodeChange = (codeVal: string) => {
@@ -447,17 +519,19 @@ export const AssessmentArenaPage: React.FC = () => {
     const currentCode =
       codeByLangByQuestion[qIdStr]?.[selectedLanguage] || answers[qIdStr]?.code || '';
 
-    try {
-      await axios.post(`/assessments/${id}/save-answer`, {
+    const ok = await saveAnswerWithRetry(
+      {
         questionId: currentQ.questionId,
         type: currentQ.type,
         code: currentCode,
         language: selectedLanguage,
-      });
+      },
+      qIdStr
+    );
+    if (ok) {
       setSaveStatus('Draft Saved!');
       setTimeout(() => setSaveStatus(null), 2500);
-    } catch (e) {
-      console.error('Save code error:', e);
+    } else if (!pendingSavesRef.current[qIdStr]) {
       setSaveStatus('Save Failed');
       setTimeout(() => setSaveStatus(null), 2500);
     }

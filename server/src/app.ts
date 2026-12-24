@@ -25,8 +25,8 @@ import { NotFoundError } from './core/utils/appError';
 export const createApp = (): Application => {
   const app = express();
 
-  // Trust first reverse proxy (Render / Nginx) so rate limits & logs use real client IP
-  app.set('trust proxy', 1);
+  // Trust configured proxy hops (Render / reverse proxy) so rate limits & logs use real client IP
+  app.set('trust proxy', config.trustProxyHops);
 
   // Security Headers
   app.use(helmet());
@@ -63,7 +63,7 @@ export const createApp = (): Application => {
     })
   );
 
-  // Redis-backed rate limiting (bypassed only when LOAD_TEST=true AND NODE_ENV !== 'production')
+  // Rate limiting (bypassed only when LOAD_TEST=true AND NODE_ENV !== 'production')
   app.use('/api/v1', apiLimiter);
 
   // Core Parsers & Compression (capture raw body for HMAC webhook verification)

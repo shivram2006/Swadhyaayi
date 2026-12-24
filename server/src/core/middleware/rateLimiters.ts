@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import rateLimit, { RateLimitRequestHandler } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
@@ -167,11 +168,29 @@ export async function closeRateLimitRedis(): Promise<void> {
   }
 }
 
+export function normalizeAndHashEmail(email: unknown): string {
+  if (typeof email !== 'string') return 'none';
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return 'none';
+  return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+}
+
+export function ipKeyGenerator(req: Request): string {
+  return `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+}
+
+export function loginEmailIpKeyGenerator(req: Request): string {
+  const emailHash = normalizeAndHashEmail(req.body?.email);
+  return `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}:email:${emailHash}`;
+}
+
 export function createLimiter(options: {
   prefix: string;
   windowMs: number;
   max: number;
   message: string;
+  keyGenerator?: (req: Request) => string;
+  skipSuccessfulRequests?: boolean;
   manager?: RedisLimiterManager;
 }): RateLimitRequestHandler {
   const baseConfig = {
@@ -179,7 +198,8 @@ export function createLimiter(options: {
     max: options.max,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: rateLimitKeyGenerator,
+    keyGenerator: options.keyGenerator || rateLimitKeyGenerator,
+    skipSuccessfulRequests: options.skipSuccessfulRequests ?? false,
     skip: () => isLoadTestBypassActive(),
     message: {
       success: false,
@@ -258,21 +278,46 @@ export function createLimiter(options: {
   }) as RateLimitRequestHandler;
 }
 
-// 1. General API limiter (300 req / 15 min per user or IP)
+// 1. General API limiter (configurable via API_RATE_LIMIT_MAX, default 1000 req / 15 min per user or IP)
+const apiRateLimitMax = Math.max(100, parseInt(process.env.API_RATE_LIMIT_MAX || '1000', 10));
 export const apiLimiter = createLimiter({
   prefix: 'api',
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: apiRateLimitMax,
   message: 'Too many requests. Please slow down and try again shortly.',
 });
 
-// 2. Auth / Login brute-force limiter (10 req / 15 min per IP/user)
-export const authLimiter = createLimiter({
-  prefix: 'auth',
+// 2a. Login failed attempts per email+IP (10 / 15 min; shared college lab friendly)
+export const loginEmailIpLimiter = createLimiter({
+  prefix: 'login_email_ip',
   windowMs: 15 * 60 * 1000,
   max: 10,
-  message: 'Too many authentication attempts. Please try again in 15 minutes.',
+  keyGenerator: loginEmailIpKeyGenerator,
+  skipSuccessfulRequests: true,
+  message: 'Too many failed login attempts for this account. Please try again in 15 minutes.',
 });
+
+// 2b. Login failed attempts per IP (300 / 15 min; shared college lab friendly)
+export const loginIpLimiter = createLimiter({
+  prefix: 'login_ip',
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  keyGenerator: ipKeyGenerator,
+  skipSuccessfulRequests: true,
+  message: 'Too many failed login attempts from this network. Please try again in 15 minutes.',
+});
+
+// 2c. Registration limiter (100 / 15 min per IP)
+export const registerLimiter = createLimiter({
+  prefix: 'register_ip',
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  keyGenerator: ipKeyGenerator,
+  message: 'Too many registration attempts from this network. Please try again in 15 minutes.',
+});
+
+// Legacy alias kept for compatibility
+export const authLimiter = loginEmailIpLimiter;
 
 // 3. Code execution limiter (20 req / min per user or IP)
 export const codeExecLimiter = createLimiter({

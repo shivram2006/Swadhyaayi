@@ -25,6 +25,7 @@ export const config = {
   env,
   host: process.env.HOST || (env === 'production' ? '0.0.0.0' : '127.0.0.1'),
   port: parseInt(process.env.PORT || '5000', 10),
+  trustProxyHops: Math.max(0, parseInt(process.env.TRUST_PROXY_HOPS || '1', 10)),
   mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/swadhyayi',
   cookieSameSite,
   jwt: {
