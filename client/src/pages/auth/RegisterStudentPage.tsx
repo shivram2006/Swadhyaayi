@@ -76,7 +76,7 @@ export const RegisterStudentPage: React.FC = () => {
           <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#19191b] border border-white/[0.08] text-[#ededed] mb-3">
             <GraduationCap className="w-5 h-5" strokeWidth={1.5} />
           </div>
-          <h2 className="text-2xl font-medium text-[#ededed] tracking-tight">Student registration</h2>
+          <h1 className="text-2xl font-medium text-[#ededed] tracking-tight">Student registration</h1>
           <p className="mt-1 text-sm text-[#a1a1a6]">
             Create your account to select a plan and open your workspace
           </p>
@@ -130,7 +130,7 @@ export const RegisterStudentPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">College / University</label>
+              <label htmlFor="registerstudentpage-select-1" className="block text-xs font-medium text-slate-400 mb-1.5">College / University</label>
               <select id="registerstudentpage-select-1" name="registerstudentpage-select-1"
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 py-2.5 px-3"
                 value={formData.institutionId}
@@ -156,7 +156,7 @@ export const RegisterStudentPage: React.FC = () => {
                 required
               />
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase">Semester</label>
+                <label htmlFor="registerstudentpage-input-2" className="block text-xs font-medium text-slate-400 mb-1.5">Semester</label>
                 <input id="registerstudentpage-input-2" name="registerstudentpage-input-2"
                   type="number"
                   min={1}
@@ -179,7 +179,7 @@ export const RegisterStudentPage: React.FC = () => {
             <Input
               label="Password"
               type="password"
-              placeholder="Min. 6 characters"
+              placeholder="Min. 8 characters"
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               leftIcon={<Lock className="w-4 h-4" />}

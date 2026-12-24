@@ -9,6 +9,11 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
     return sendError(res, err.message, err.statusCode, err.errorCode, err.details);
   }
 
+  // Handle oversized JSON request bodies (express.json PayloadTooLargeError)
+  if ((err as any).type === 'entity.too.large' || (err as any).status === 413 || err.name === 'PayloadTooLargeError') {
+    return sendError(res, 'Request payload exceeds maximum allowed size', 413, 'PAYLOAD_TOO_LARGE');
+  }
+
   // Handle malformed JSON request bodies (express.json SyntaxError)
   if ((err as any).type === 'entity.parse.failed' || (err instanceof SyntaxError && (err as any).status === 400)) {
     return sendError(res, 'Malformed JSON payload in request body', 400, 'INVALID_JSON');

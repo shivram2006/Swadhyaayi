@@ -139,6 +139,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
+        // Attach friendly retry message for transient rate-limit, service unavailable & network errors
+        if (!error.response) {
+          error.userMessage = 'Network connection lost. Please check your internet and try again.';
+        } else if (status === 429) {
+          const retryAfter = Number(error.response.headers?.['retry-after']);
+          error.userMessage =
+            Number.isFinite(retryAfter) && retryAfter > 0
+              ? `Too many requests. Please wait ${Math.ceil(retryAfter)}s and try again.`
+              : 'Too many requests. Please wait a moment and try again.';
+        } else if (status === 503) {
+          error.userMessage =
+            error.response?.data?.error?.message ||
+            'Service is temporarily unavailable or waking up. Please retry in a few seconds.';
+        }
+
         return Promise.reject(error);
       }
     );

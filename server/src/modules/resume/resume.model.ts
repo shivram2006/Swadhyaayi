@@ -229,6 +229,7 @@ const ResumeSchema = new Schema<IResume>(
   }
 );
 
+ResumeSchema.index({ institutionId: 1, userId: 1, updatedAt: -1 });
 ResumeSchema.pre('find', applyTenantFilter);
 ResumeSchema.pre('findOne', applyTenantFilter);
 ResumeSchema.pre('countDocuments', applyTenantFilter);

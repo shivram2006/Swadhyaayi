@@ -12,14 +12,24 @@ export const createStudentSchema = z.object({
     course: z.string().trim().optional(),
     semester: z.coerce.number().int().min(1).max(12).optional(),
     section: z.string().trim().optional(),
-    password: z.string().min(6).optional().default('Password@123'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password must be at most 72 bytes')
+      .optional()
+      .default('Password@123'),
   }),
 });
 
 export const bulkStudentUploadSchema = z.object({
   body: z.object({
     csvContent: z.string().min(10, 'CSV content is required'),
-    defaultPassword: z.string().min(6).optional().default('Password@123'),
+    defaultPassword: z
+      .string()
+      .min(8, 'Default password must be at least 8 characters')
+      .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password must be at most 72 bytes')
+      .optional()
+      .default('Password@123'),
   }),
 });
 

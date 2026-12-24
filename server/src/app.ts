@@ -1,4 +1,5 @@
-import express, { Application, Request, Response } from 'express';
+import express, { Application, Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -43,6 +44,21 @@ export const createApp = (): Application => {
   };
   app.get('/api/health', healthHandler);
   app.get('/api/v1/health', healthHandler);
+
+  // Readiness check: 200 only when MongoDB is connected, 503 otherwise
+  const readyHandler = (_req: Request, res: Response) => {
+    const dbReady = mongoose.connection.readyState === 1;
+    if (!dbReady) {
+      return res.status(503).json({
+        success: false,
+        data: { status: 'NOT_READY', database: 'DISCONNECTED' },
+        error: { code: 'DATABASE_UNAVAILABLE', message: 'Database connection is not ready.' },
+      });
+    }
+    return sendSuccess(res, { status: 'READY', database: 'CONNECTED' });
+  };
+  app.get('/api/ready', readyHandler);
+  app.get('/api/v1/ready', readyHandler);
 
   // Public runtime feature flags (no auth required)
   app.get('/api/v1/features', (_req: Request, res: Response) => {
@@ -108,6 +124,29 @@ export const createApp = (): Application => {
       timestamp: new Date().toISOString(),
       health: '/api/health',
     });
+  });
+
+  // Fail fast with 503 DATABASE_UNAVAILABLE while MongoDB is disconnected
+  app.use('/api/v1', (req: Request, res: Response, next: NextFunction) => {
+    if (
+      req.path === '/health' ||
+      req.path === '/ready' ||
+      req.path === '/features' ||
+      req.path === '/auth/csrf-token'
+    ) {
+      return next();
+    }
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        data: null,
+        error: {
+          code: 'DATABASE_UNAVAILABLE',
+          message: 'Service is temporarily unavailable while connecting to the database. Please retry shortly.',
+        },
+      });
+    }
+    return next();
   });
 
   // API Routes

@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Card, CardHeader, CardTitle, CardDescription } from '../../components/common/Card';
+import { Card, CardHeader, CardDescription } from '../../components/common/Card';
 import { Building2, Mail, Lock, User, Hash, ArrowRight, ArrowLeft } from 'lucide-react';
 
 export const RegisterInstitutionPage: React.FC = () => {
@@ -50,7 +50,7 @@ export const RegisterInstitutionPage: React.FC = () => {
         <Card className="border-slate-800 bg-slate-900/95 shadow-2xl">
           <CardHeader>
             <div>
-              <CardTitle className="text-xl">Onboard Your University / College</CardTitle>
+              <h1 className="text-xl font-semibold text-slate-100 tracking-tight">Onboard Your University / College</h1>
               <CardDescription>
                 Create your isolated institutional environment for placement training and diagnostic testing.
               </CardDescription>

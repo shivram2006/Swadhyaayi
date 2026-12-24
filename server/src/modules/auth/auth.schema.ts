@@ -12,7 +12,10 @@ export const registerInstitutionSchema = z.object({
     adminFirstName: z.string().min(1, 'First name is required'),
     adminLastName: z.string().min(1, 'Last name is required'),
     adminEmail: z.string().email('Invalid admin email'),
-    adminPassword: z.string().min(8, 'Password must be at least 8 characters long'),
+    adminPassword: z
+      .string()
+      .min(8, 'Password must be at least 8 characters long')
+      .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password must be at most 72 bytes'),
   }),
 });
 
@@ -36,7 +39,10 @@ export const studentRegisterSchema = z.object({
     firstName: z.string().trim().min(1, 'First name is required'),
     lastName: z.string().trim().min(1, 'Last name is required'),
     email: z.string().trim().email('Invalid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password must be at most 72 bytes'),
     rollNumber: z.string().trim().min(1, 'Roll number is required'),
     course: z.string().trim().min(1, 'Course is required'),
     semester: z.coerce.number().int().min(1).max(12),
