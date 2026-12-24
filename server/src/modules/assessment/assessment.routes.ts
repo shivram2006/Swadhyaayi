@@ -61,4 +61,11 @@ router.get(
   AssessmentController.getAssessmentAnalytics
 );
 
+// Regrade pending coding answers for a single session (institution-scoped, idempotent)
+router.post(
+  '/:id/sessions/:sessionId/regrade',
+  requireRoles('SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PLACEMENT_OFFICER', 'FACULTY'),
+  AssessmentController.regradePendingSession
+);
+
 export const assessmentRouter = router;

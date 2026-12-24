@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import { useCodeExecutionEnabled } from '../../hooks/useCodeExecutionEnabled';
 import {
   ClipboardCheck,
   ShieldAlert,
@@ -764,6 +765,13 @@ export const CreateAssessmentPage: React.FC = () => {
     0
   );
   const totalQuestions = sections.reduce((acc, sec) => acc + sec.questions.length, 0);
+  const { enabled: codeExecEnabled } = useCodeExecutionEnabled();
+  const codingQuestionCount = sections.reduce(
+    (acc, sec) => acc + sec.questions.filter((q) => q.type === 'CODING').length,
+    0
+  );
+  const onlyCodingSelected = totalQuestions > 0 && codingQuestionCount === totalQuestions;
+  const codingBlockedOnly = !codeExecEnabled && onlyCodingSelected;
 
   // Success Screen
   if (createdAssessment) {
@@ -894,7 +902,7 @@ export const CreateAssessmentPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                 Assessment Title *
               </label>
-              <input id="createassessmentpage-input-1" name="createassessmentpage-input-1"
+              <input
                 type="text"
                 placeholder="e.g. FAANG Campus Placement Diagnostic - Batch 2026"
                 value={title}
@@ -907,7 +915,7 @@ export const CreateAssessmentPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                 Instructions & Guidelines *
               </label>
-              <textarea id="createassessmentpage-textarea-2" name="createassessmentpage-textarea-2"
+              <textarea
                 rows={3}
                 placeholder="Write exam guidelines, grading criteria, permitted languages, and rules for students..."
                 value={description}
@@ -921,7 +929,7 @@ export const CreateAssessmentPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Assessment Category
                 </label>
-                <select id="createassessmentpage-select-3" name="createassessmentpage-select-3"
+                <select
                   value={type}
                   onChange={(e: any) => setType(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
@@ -937,7 +945,7 @@ export const CreateAssessmentPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Duration (Minutes)
                 </label>
-                <input id="createassessmentpage-input-4" name="createassessmentpage-input-4"
+                <input
                   type="number"
                   min={5}
                   max={360}
@@ -953,7 +961,7 @@ export const CreateAssessmentPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Window Opens (Start Date & Time)
                 </label>
-                <input id="createassessmentpage-input-5" name="createassessmentpage-input-5"
+                <input
                   type="datetime-local"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
@@ -965,7 +973,7 @@ export const CreateAssessmentPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                   Window Closes (End Date & Time)
                 </label>
-                <input id="createassessmentpage-input-6" name="createassessmentpage-input-6"
+                <input
                   type="datetime-local"
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
@@ -1040,11 +1048,10 @@ export const CreateAssessmentPage: React.FC = () => {
                                 setSelectedCohorts([...selectedCohorts, c]);
                               }
                             }}
-                            className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                              isSelected
-                                ? 'bg-brand-500/10 border-brand-500 text-brand-200 shadow-md'
-                                : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                            }`}
+                            className={`p-3 rounded-xl border cursor-pointer transition-all ${isSelected
+                              ? 'bg-brand-500/10 border-brand-500 text-brand-200 shadow-md'
+                              : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-bold text-xs">{c.course}</span>
@@ -1063,7 +1070,7 @@ export const CreateAssessmentPage: React.FC = () => {
                   <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                     Optional Exam Passcode / Access Code
                   </label>
-                  <input id="createassessmentpage-input-7" name="createassessmentpage-input-7"
+                  <input
                     type="text"
                     placeholder="e.g. EXAM-CSE-2026 (leave blank for open access)"
                     value={accessCode}
@@ -1074,76 +1081,76 @@ export const CreateAssessmentPage: React.FC = () => {
               </div>
             ) : (
               <>
-            <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <input name="createassessmentpage-input-8"
-                type="checkbox"
-                id="allStudentsCheck"
-                checked={allStudents}
-                onChange={(e) => setAllStudents(e.target.checked)}
-                className="w-5 h-5 accent-brand-500 rounded cursor-pointer"
-              />
-              <label htmlFor="allStudentsCheck" className="text-xs text-slate-200 cursor-pointer">
-                <span className="font-semibold block text-sm">All Students in Institution</span>
-                Make this test universally available to all registered students in the college.
-              </label>
-            </div>
-
-            {!allStudents && (
-              <div className="space-y-4 pt-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                    Select Target Classes / Sections
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {classes.map((cls) => {
-                      const isSelected = selectedClassIds.includes(cls._id);
-                      return (
-                        <div
-                          key={cls._id}
-                          onClick={() => {
-                            if (isSelected) {
-                              setSelectedClassIds(selectedClassIds.filter((id) => id !== cls._id));
-                            } else {
-                              setSelectedClassIds([...selectedClassIds, cls._id]);
-                            }
-                          }}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all ${isSelected
-                            ? 'bg-brand-500/10 border-brand-500 text-brand-200 shadow-md'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                            }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs">Section {cls.section}</span>
-                            <Badge variant={isSelected ? 'brand' : 'neutral'} size="sm">
-                              Sem {cls.semester}
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] text-slate-400 mt-1">
-                            {cls.departmentId?.code || 'CSE'} • {cls.batchId?.name || 'Batch'}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                    Optional Exam Passcode / Access Code
-                  </label>
-                  <input id="createassessmentpage-input-9" name="createassessmentpage-input-9"
-                    type="text"
-                    placeholder="e.g. EXAM-CSE-2026 (leave blank for open access)"
-                    value={accessCode}
-                    onChange={(e) => setAccessCode(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-950/80 border border-slate-800">
+                  <input
+                    type="checkbox"
+                    id="allStudentsCheck"
+                    checked={allStudents}
+                    onChange={(e) => setAllStudents(e.target.checked)}
+                    className="w-5 h-5 accent-brand-500 rounded cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    If set, students must enter this exact code before starting their session.
-                  </p>
+                  <label htmlFor="allStudentsCheck" className="text-xs text-slate-200 cursor-pointer">
+                    <span className="font-semibold block text-sm">All Students in Institution</span>
+                    Make this test universally available to all registered students in the college.
+                  </label>
                 </div>
-              </div>
-            )}
+
+                {!allStudents && (
+                  <div className="space-y-4 pt-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                        Select Target Classes / Sections
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {classes.map((cls) => {
+                          const isSelected = selectedClassIds.includes(cls._id);
+                          return (
+                            <div
+                              key={cls._id}
+                              onClick={() => {
+                                if (isSelected) {
+                                  setSelectedClassIds(selectedClassIds.filter((id) => id !== cls._id));
+                                } else {
+                                  setSelectedClassIds([...selectedClassIds, cls._id]);
+                                }
+                              }}
+                              className={`p-3 rounded-xl border cursor-pointer transition-all ${isSelected
+                                ? 'bg-brand-500/10 border-brand-500 text-brand-200 shadow-md'
+                                : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                                }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-xs">Section {cls.section}</span>
+                                <Badge variant={isSelected ? 'brand' : 'neutral'} size="sm">
+                                  Sem {cls.semester}
+                                </Badge>
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-1">
+                                {cls.departmentId?.code || 'CSE'} • {cls.batchId?.name || 'Batch'}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        Optional Exam Passcode / Access Code
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. EXAM-CSE-2026 (leave blank for open access)"
+                        value={accessCode}
+                        onChange={(e) => setAccessCode(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        If set, students must enter this exact code before starting their session.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -1236,7 +1243,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       >
                         {sec.type === 'CODING' ? <Code2 className="w-4 h-4" /> : <BrainCircuit className="w-4 h-4" />}
                       </div>
-                      <input id="createassessmentpage-input-10" name="createassessmentpage-input-10"
+                      <input
                         type="text"
                         value={sec.title}
                         onChange={(e) => {
@@ -1257,7 +1264,7 @@ export const CreateAssessmentPage: React.FC = () => {
                     <div className="flex items-center gap-3 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="text-slate-400">Duration (min):</span>
-                        <input id="createassessmentpage-input-11" name="createassessmentpage-input-11"
+                        <input
                           type="number"
                           value={sec.durationMinutes || ''}
                           onChange={(e) => {
@@ -1373,7 +1380,7 @@ export const CreateAssessmentPage: React.FC = () => {
                             <div className="flex items-center gap-3">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-slate-400 text-[11px]">Marks:</span>
-                                <input id="createassessmentpage-input-12" name="createassessmentpage-input-12"
+                                <input
                                   type="number"
                                   min={1}
                                   value={q.points}
@@ -1445,7 +1452,7 @@ export const CreateAssessmentPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <input id="createassessmentpage-input-13" name="createassessmentpage-input-13"
+              <input
                 type="checkbox"
                 checked={enableProctoring}
                 onChange={(e) => setEnableProctoring(e.target.checked)}
@@ -1462,7 +1469,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       Telemetry alerts will flag candidate after exceeding this threshold.
                     </p>
                   </div>
-                  <input id="createassessmentpage-input-14" name="createassessmentpage-input-14"
+                  <input
                     type="number"
                     min={1}
                     max={20}
@@ -1477,7 +1484,7 @@ export const CreateAssessmentPage: React.FC = () => {
                     <span className="font-semibold text-slate-200">Enforce Fullscreen Mode</span>
                     <p className="text-[11px] text-slate-500">Requires candidate to stay in browser fullscreen arena.</p>
                   </div>
-                  <input id="createassessmentpage-input-15" name="createassessmentpage-input-15"
+                  <input
                     type="checkbox"
                     checked={enforceFullscreen}
                     onChange={(e) => setEnforceFullscreen(e.target.checked)}
@@ -1492,7 +1499,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       Disables external clipboard copy and pasting into code or answer blocks.
                     </p>
                   </div>
-                  <input id="createassessmentpage-input-16" name="createassessmentpage-input-16"
+                  <input
                     type="checkbox"
                     checked={blockCopyPaste}
                     onChange={(e) => setBlockCopyPaste(e.target.checked)}
@@ -1507,7 +1514,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       Immediately terminates and submits test if student exceeds allowed tab switches.
                     </p>
                   </div>
-                  <input id="createassessmentpage-input-17" name="createassessmentpage-input-17"
+                  <input
                     type="checkbox"
                     checked={autoSubmitOnViolationLimit}
                     onChange={(e) => setAutoSubmitOnViolationLimit(e.target.checked)}
@@ -1557,12 +1564,20 @@ export const CreateAssessmentPage: React.FC = () => {
               size="md"
               onClick={handleSubmit}
               isLoading={submitting}
+              disabled={codingBlockedOnly}
               className="bg-brand-600 hover:bg-brand-500 shadow-lg shadow-brand-600/30"
               leftIcon={<ClipboardCheck className="w-4 h-4" />}
             >
               Publish Assessment
             </Button>
           </div>
+          {!codeExecEnabled && codingQuestionCount > 0 && (
+            <div className="mt-4 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs">
+              {codingBlockedOnly
+                ? 'Publishing a coding-only assessment is disabled while automated code execution is turned off. Please include at least one aptitude/MCQ question.'
+                : 'Note: Automated code execution is currently disabled. Coding answers in this assessment will remain "Result pending" after submission.'}
+            </div>
+          )}
         </Card>
       )}
 
@@ -1640,7 +1655,7 @@ export const CreateAssessmentPage: React.FC = () => {
                 <div className="p-4 border-b border-slate-800/80 bg-slate-900 flex flex-col md:flex-row gap-3 items-center justify-between">
                   <div className="relative w-full md:w-72">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                    <input id="createassessmentpage-input-18" name="createassessmentpage-input-18"
+                    <input
                       type="text"
                       placeholder="Search question title or topic..."
                       value={pickerSearch}
@@ -1654,7 +1669,7 @@ export const CreateAssessmentPage: React.FC = () => {
 
                   <div className="flex items-center gap-2 w-full md:w-auto">
                     {pickerTab === 'CODING' && (
-                      <select id="createassessmentpage-select-19" name="createassessmentpage-select-19"
+                      <select
                         value={pickerCompany}
                         onChange={(e) => {
                           setPickerCompany(e.target.value);
@@ -1685,7 +1700,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       </select>
                     )}
 
-                    <select id="createassessmentpage-select-20" name="createassessmentpage-select-20"
+                    <select
                       value={pickerDifficulty}
                       onChange={(e) => {
                         setPickerDifficulty(e.target.value);
@@ -1737,7 +1752,7 @@ export const CreateAssessmentPage: React.FC = () => {
                             }`}
                         >
                           <div className="flex items-center gap-3">
-                            <input id="createassessmentpage-input-21" name="createassessmentpage-input-21"
+                            <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={(e) => {
@@ -1822,7 +1837,7 @@ export const CreateAssessmentPage: React.FC = () => {
                     <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                       {pickerTab === 'CODING' ? 'Problem Title *' : 'Question Statement *'}
                     </label>
-                    <input id="createassessmentpage-input-22" name="createassessmentpage-input-22"
+                    <input
                       type="text"
                       placeholder={
                         pickerTab === 'CODING'
@@ -1840,7 +1855,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       Difficulty & Marks
                     </label>
                     <div className="flex gap-2">
-                      <select id="createassessmentpage-select-23" name="createassessmentpage-select-23"
+                      <select
                         value={manualDifficulty}
                         onChange={(e: any) => setManualDifficulty(e.target.value)}
                         className="bg-slate-950 border border-slate-800 rounded-xl px-2 py-2 text-xs text-slate-200 focus:outline-none focus:border-brand-500 flex-1"
@@ -1849,7 +1864,7 @@ export const CreateAssessmentPage: React.FC = () => {
                         <option value="MEDIUM">Medium</option>
                         <option value="HARD">Hard</option>
                       </select>
-                      <input id="createassessmentpage-input-24" name="createassessmentpage-input-24"
+                      <input
                         type="number"
                         min={1}
                         value={manualPoints}
@@ -1865,7 +1880,7 @@ export const CreateAssessmentPage: React.FC = () => {
                   <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                     {pickerTab === 'CODING' ? 'Detailed Statement & Constraints *' : 'Question Details & Explanation *'}
                   </label>
-                  <textarea id="createassessmentpage-textarea-25" name="createassessmentpage-textarea-25"
+                  <textarea
                     rows={4}
                     placeholder="Enter full statement, sample input/output expectations, and any time/space limits..."
                     value={manualDescription}
@@ -1881,7 +1896,7 @@ export const CreateAssessmentPage: React.FC = () => {
                         <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                           Sample Test Input
                         </label>
-                        <textarea id="createassessmentpage-textarea-26" name="createassessmentpage-textarea-26"
+                        <textarea
                           rows={2}
                           placeholder="e.g. 5&#10;1 2 3 4 5"
                           value={manualSampleInput}
@@ -1893,7 +1908,7 @@ export const CreateAssessmentPage: React.FC = () => {
                         <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                           Expected Test Output
                         </label>
-                        <textarea id="createassessmentpage-textarea-27" name="createassessmentpage-textarea-27"
+                        <textarea
                           rows={2}
                           placeholder="e.g. 15"
                           value={manualSampleOutput}
@@ -1907,7 +1922,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                         Algorithmic Patterns / Tags (comma separated)
                       </label>
-                      <input id="createassessmentpage-input-28" name="createassessmentpage-input-28"
+                      <input
                         type="text"
                         placeholder="e.g. Dynamic Programming, Two Pointers, Trees"
                         value={manualPattern}
@@ -1923,7 +1938,7 @@ export const CreateAssessmentPage: React.FC = () => {
                         <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                           Aptitude Category
                         </label>
-                        <select id="createassessmentpage-select-29" name="createassessmentpage-select-29"
+                        <select
                           value={manualCategory}
                           onChange={(e: any) => setManualCategory(e.target.value)}
                           className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
@@ -1939,7 +1954,7 @@ export const CreateAssessmentPage: React.FC = () => {
                         <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                           Subcategory Topic
                         </label>
-                        <input id="createassessmentpage-input-30" name="createassessmentpage-input-30"
+                        <input
                           type="text"
                           placeholder="e.g. Speed, Time & Distance"
                           value={manualSubcategory}
@@ -1968,7 +1983,7 @@ export const CreateAssessmentPage: React.FC = () => {
                               : 'bg-slate-950 border-slate-800'
                               }`}
                           >
-                            <input id="createassessmentpage-input-31"
+                            <input
                               type="radio"
                               name="correctOptGroup"
                               checked={manualCorrectOpt === opt.id}
@@ -1976,7 +1991,7 @@ export const CreateAssessmentPage: React.FC = () => {
                               className="w-4 h-4 accent-emerald-500 cursor-pointer"
                               title="Mark as correct option"
                             />
-                            <input id="createassessmentpage-input-32" name="createassessmentpage-input-32"
+                            <input
                               type="text"
                               placeholder={opt.label}
                               value={opt.val}
@@ -1992,7 +2007,7 @@ export const CreateAssessmentPage: React.FC = () => {
                       <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">
                         Answer Explanation
                       </label>
-                      <input id="createassessmentpage-input-33" name="createassessmentpage-input-33"
+                      <input
                         type="text"
                         placeholder="Detailed derivation or reasoning for the correct option..."
                         value={manualExplanation}
@@ -2054,7 +2069,7 @@ export const CreateAssessmentPage: React.FC = () => {
                   </Button>
                 </div>
 
-                <textarea id="createassessmentpage-textarea-34" name="createassessmentpage-textarea-34"
+                <textarea
                   rows={10}
                   placeholder={`[\n  {\n    "title": "Example Problem",\n    "description": "Problem statement...",\n    "difficulty": "MEDIUM",\n    "points": 20,\n    "sampleInput": "...",\n    "sampleOutput": "..."\n  }\n]`}
                   value={bulkJsonText}

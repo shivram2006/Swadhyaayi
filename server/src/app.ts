@@ -19,6 +19,7 @@ import subscriptionRouter from './modules/subscription/subscription.routes';
 import { interviewRouter } from './modules/interview/interview.routes';
 import { errorHandler } from './core/middleware/errorHandler';
 import { apiLimiter } from './core/middleware/rateLimiters';
+import { CodeExecutor } from './modules/coding/runner/codeExecutor';
 import { sendSuccess } from './core/utils/response';
 import { NotFoundError } from './core/utils/appError';
 
@@ -42,6 +43,13 @@ export const createApp = (): Application => {
   };
   app.get('/api/health', healthHandler);
   app.get('/api/v1/health', healthHandler);
+
+  // Public runtime feature flags (no auth required)
+  app.get('/api/v1/features', (_req: Request, res: Response) => {
+    sendSuccess(res, {
+      codeExecution: CodeExecutor.isEnabled(),
+    });
+  });
 
   // CORS configuration (production allows only CLIENT_URL; dev adds local Vite/preview origins)
   const allowedOrigins =

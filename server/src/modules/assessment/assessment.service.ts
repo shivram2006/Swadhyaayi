@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { Assessment, AssessmentSession, IAssessment, ProctoringEventType } from './assessment.model';
 import { QuestionAptitude } from '../aptitude/aptitude.model';
 import { QuestionCoding } from '../coding/coding.model';
-import { SandboxRunner } from '../coding/runner/sandboxRunner';
+import { CodeExecutor } from '../coding/runner/codeExecutor';
 import { CodeHarnessBuilder } from '../coding/runner/codeHarness';
 import { User } from '../user/user.model';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../core/utils/appError';
@@ -505,7 +505,7 @@ export class AssessmentService {
     const executableCode = CodeHarnessBuilder.assemble(language, code, starter?.driverCode);
 
     if (customInput !== undefined && customInput.trim() !== '') {
-      const singleRes = await SandboxRunner.executeSingle(language, executableCode, customInput, timeLimitMs);
+      const singleRes = await CodeExecutor.executeSingle(language, executableCode, customInput, timeLimitMs);
       return {
         isCustomInput: true,
         output: singleRes.stdout,
@@ -522,7 +522,7 @@ export class AssessmentService {
     }));
 
     if (sampleCases.length === 0) {
-      const singleRes = await SandboxRunner.executeSingle(language, executableCode, '', timeLimitMs);
+      const singleRes = await CodeExecutor.executeSingle(language, executableCode, '', timeLimitMs);
       return {
         isCustomInput: false,
         overallStatus: singleRes.status === 'ACCEPTED' ? 'SAMPLE_PASSED' : singleRes.status,
@@ -543,7 +543,7 @@ export class AssessmentService {
       };
     }
 
-    const result = await SandboxRunner.evaluateBatch(language, executableCode, sampleCases, timeLimitMs);
+    const result = await CodeExecutor.evaluateBatch(language, executableCode, sampleCases, timeLimitMs);
     return {
       isCustomInput: false,
       overallStatus: result.overallStatus === 'ACCEPTED' ? 'SAMPLE_PASSED' : result.overallStatus,
@@ -614,6 +614,7 @@ export class AssessmentService {
     const codingMap = new Map(codingQuestions.map((q) => [q._id.toString(), q]));
 
     let totalScore = 0;
+    let hasPendingGrading = false;
 
     for (const sq of session.shuffledQuestions) {
       const ans = session.answers.find((a) => a.questionId.toString() === sq.questionId.toString());
@@ -666,7 +667,7 @@ export class AssessmentService {
 
           if (testCasesToEvaluate.length > 0) {
             try {
-              const evalResult = await SandboxRunner.evaluateBatch(
+              const evalResult = await CodeExecutor.evaluateBatch(
                 lang,
                 executableCode,
                 testCasesToEvaluate,
@@ -681,18 +682,23 @@ export class AssessmentService {
               ans.scoreAwarded = pointsEarned;
               ans.isCorrect = evalResult.passedCases === evalResult.totalCases && evalResult.totalCases > 0;
               totalScore += pointsEarned;
-            } catch (runnerErr) {
-              console.error(`Assessment coding grading runner error for question ${sq.questionId}:`, runnerErr);
+            } catch (runnerErr: any) {
+              console.info(
+                `[ASSESSMENT] Coding grading deferred (PENDING_REVIEW) for question ${sq.questionId}: ${
+                  runnerErr?.errorCode || runnerErr?.message || 'runner unavailable'
+                }`
+              );
               ans.executionStatus = 'PENDING_REVIEW';
-              ans.isCorrect = true;
-              ans.scoreAwarded = sq.points;
-              totalScore += sq.points;
+              ans.isCorrect = false;
+              ans.scoreAwarded = 0;
+              hasPendingGrading = true;
             }
           } else {
-            ans.executionStatus = 'ACCEPTED';
-            ans.isCorrect = true;
-            ans.scoreAwarded = sq.points;
-            totalScore += sq.points;
+            // No test cases configured — never award automatic free marks
+            ans.executionStatus = 'PENDING_REVIEW';
+            ans.isCorrect = false;
+            ans.scoreAwarded = 0;
+            hasPendingGrading = true;
           }
         } else if (ans) {
           ans.executionStatus = 'NOT_ATTEMPTED';
@@ -707,10 +713,11 @@ export class AssessmentService {
     const pct = Math.min(100, Math.round((totalScore / maxScore) * 100));
 
     session.status = session.status === 'AUTO_SUBMITTED' ? 'AUTO_SUBMITTED' : 'SUBMITTED';
+    session.gradingStatus = hasPendingGrading ? 'PENDING' : 'COMPLETE';
     session.submittedAt = new Date();
     session.totalScore = totalScore;
     session.percentage = pct;
-    session.isPassed = pct >= 40;
+    session.isPassed = hasPendingGrading ? false : pct >= 40;
 
     await session.save();
 
@@ -720,6 +727,114 @@ export class AssessmentService {
     });
 
     return session;
+  }
+
+  /**
+   * Regrades ONLY coding answers in PENDING_REVIEW for a single session,
+   * strictly scoped to the caller's institution. Idempotent: safe to call twice,
+   * and adds only the score difference to metrics.totalPoints.
+   */
+  static async regradePendingSession(assessmentId: string, sessionId: string, institutionId: string) {
+    const aId = new Types.ObjectId(assessmentId);
+    const sId = new Types.ObjectId(sessionId);
+    const instId = new Types.ObjectId(institutionId);
+
+    const session = await AssessmentSession.findOne({ _id: sId, assessmentId: aId, institutionId: instId });
+    if (!session) throw new NotFoundError('Assessment session not found in your institution');
+
+    const pendingAnswers = session.answers.filter(
+      (a) => a.type === 'CODING' && a.executionStatus === 'PENDING_REVIEW' && a.code && a.code.trim().length > 0
+    );
+
+    if (pendingAnswers.length === 0) {
+      return { session, regradedCount: 0, remainingPending: 0, scoreDelta: 0 };
+    }
+
+    const codingIds = pendingAnswers.map((a) => a.questionId);
+    const codingQuestions = await QuestionCoding.find({ _id: { $in: codingIds } }).lean();
+    const codingMap = new Map(codingQuestions.map((q) => [q._id.toString(), q]));
+    const sqMap = new Map(session.shuffledQuestions.map((sq) => [sq.questionId.toString(), sq]));
+
+    const oldTotalScore = session.totalScore || 0;
+    let regradedCount = 0;
+
+    for (const ans of pendingAnswers) {
+      const sq = sqMap.get(ans.questionId.toString());
+      const fullQ = codingMap.get(ans.questionId.toString());
+      if (!sq || !fullQ) continue;
+
+      const rawCombined: { input: string; expectedOutput: string }[] = [];
+      if (fullQ.sampleTestCases?.length) {
+        fullQ.sampleTestCases.forEach((tc: any) =>
+          rawCombined.push({ input: tc.input, expectedOutput: tc.output })
+        );
+      }
+      if (fullQ.hiddenTestCases?.length) {
+        fullQ.hiddenTestCases.forEach((tc: any) =>
+          rawCombined.push({ input: tc.input, expectedOutput: tc.expectedOutput })
+        );
+      }
+      const seen = new Set<string>();
+      const testCases = rawCombined.filter((tc) => {
+        const key = tc.input.trim();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      if (testCases.length === 0) continue;
+
+      const lang = ans.language || 'python';
+      const normLang = CodeHarnessBuilder.normalizeLanguage(lang);
+      const starter = fullQ.starterCode?.find(
+        (s: any) => CodeHarnessBuilder.normalizeLanguage(s.language) === normLang
+      );
+      const executableCode = CodeHarnessBuilder.assemble(lang, ans.code!, starter?.driverCode);
+
+      try {
+        const evalResult = await CodeExecutor.evaluateBatch(
+          lang,
+          executableCode,
+          testCases,
+          fullQ.timeLimitMs || 2000
+        );
+        const passRatio = evalResult.totalCases > 0 ? evalResult.passedCases / evalResult.totalCases : 0;
+        ans.executionStatus = evalResult.overallStatus;
+        ans.testCasesPassed = evalResult.passedCases;
+        ans.totalTestCases = evalResult.totalCases;
+        ans.scoreAwarded = Math.round(sq.points * passRatio * 100) / 100;
+        ans.isCorrect = evalResult.passedCases === evalResult.totalCases && evalResult.totalCases > 0;
+        regradedCount += 1;
+      } catch {
+        // Keep PENDING_REVIEW if executor is still unavailable
+      }
+    }
+
+    const remainingPending = session.answers.filter(
+      (a) => a.type === 'CODING' && a.executionStatus === 'PENDING_REVIEW'
+    ).length;
+
+    const recomputedTotal = Math.max(
+      0,
+      Math.round(session.answers.reduce((acc, a) => acc + (a.scoreAwarded || 0), 0) * 100) / 100
+    );
+    const maxScore = Math.max(1, session.maxPossibleScore || 1);
+    const pct = Math.min(100, Math.round((recomputedTotal / maxScore) * 100));
+    const scoreDelta = Math.round((recomputedTotal - oldTotalScore) * 100) / 100;
+
+    session.totalScore = recomputedTotal;
+    session.percentage = pct;
+    session.gradingStatus = remainingPending > 0 ? 'PENDING' : 'COMPLETE';
+    session.isPassed = remainingPending > 0 ? false : pct >= 40;
+    await session.save();
+
+    if (scoreDelta !== 0) {
+      await User.findByIdAndUpdate(session.userId, {
+        $inc: { 'metrics.totalPoints': scoreDelta },
+      });
+    }
+
+    return { session, regradedCount, remainingPending, scoreDelta };
   }
 
   static async getLiveMonitor(
@@ -810,15 +925,17 @@ export class AssessmentService {
     }
 
     const submitted = sessions.filter((s: any) => s.status === 'SUBMITTED' || s.status === 'AUTO_SUBMITTED');
+    const graded = submitted.filter((s: any) => s.gradingStatus !== 'PENDING');
     const avgPct =
-      submitted.length > 0
-        ? Math.round(submitted.reduce((acc: number, s: any) => acc + (s.percentage || 0), 0) / submitted.length)
+      graded.length > 0
+        ? Math.round(graded.reduce((acc: number, s: any) => acc + (s.percentage || 0), 0) / graded.length)
         : 0;
 
     return {
       stats: {
         totalAttempts: sessions.length,
         totalSubmissions: submitted.length,
+        pendingGradingCount: submitted.length - graded.length,
         averagePercentage: avgPct,
       },
       submissions: sessions.map((s: any) => ({
@@ -830,10 +947,11 @@ export class AssessmentService {
         rollNumber: s.userId?.rollNumber,
         email: s.userId?.email,
         status: s.status,
+        gradingStatus: s.gradingStatus || 'COMPLETE',
         totalScore: s.totalScore || 0,
         maxPossibleScore: s.maxPossibleScore || 0,
         percentage: s.percentage || 0,
-        isPassed: !!s.isPassed,
+        isPassed: s.gradingStatus === 'PENDING' ? false : !!s.isPassed,
         tabSwitchCount: s.tabSwitchCount || 0,
         startedAt: s.startedAt,
         submittedAt: s.submittedAt,
@@ -848,7 +966,11 @@ export class AssessmentService {
     const assessment = await Assessment.findOne({ _id: aId, institutionId: instId }).lean();
     if (!assessment) throw new NotFoundError('Assessment not found');
 
-    const sessions = await AssessmentSession.find({ assessmentId: aId, status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] } })
+    const sessions = await AssessmentSession.find({
+      assessmentId: aId,
+      status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
+      gradingStatus: { $ne: 'PENDING' },
+    })
       .populate('userId', 'firstName lastName rollNumber email')
       .sort({ totalScore: -1 })
       .lean();
@@ -934,16 +1056,17 @@ export class AssessmentService {
     return assessments.map((a) => {
       const list = sessionsByAssessment.get(a._id.toString()) || [];
       const submitted = list.filter((s) => s.status === 'SUBMITTED' || s.status === 'AUTO_SUBMITTED');
-      const passedCount = submitted.filter((s) => s.isPassed).length;
-      const failedCount = submitted.length - passedCount;
-      const percentages = submitted.map((s) => Number(s.percentage || 0));
+      const graded = submitted.filter((s) => s.gradingStatus !== 'PENDING');
+      const passedCount = graded.filter((s) => s.isPassed).length;
+      const failedCount = graded.length - passedCount;
+      const percentages = graded.map((s) => Number(s.percentage || 0));
       const averagePercentage =
         percentages.length > 0
           ? Math.round(percentages.reduce((acc, v) => acc + v, 0) / percentages.length)
           : 0;
       const highestPercentage = percentages.length > 0 ? Math.max(...percentages) : 0;
       const lowestPercentage = percentages.length > 0 ? Math.min(...percentages) : 0;
-      const passRate = submitted.length > 0 ? Math.round((passedCount / submitted.length) * 100) : 0;
+      const passRate = graded.length > 0 ? Math.round((passedCount / graded.length) * 100) : 0;
 
       const buckets = [
         { label: '0-25%', min: 0, max: 25, count: 0 },
@@ -997,10 +1120,11 @@ export class AssessmentService {
           semester: s.userId?.semester,
           section: s.userId?.section,
           status: s.status,
+          gradingStatus: s.gradingStatus || 'COMPLETE',
           totalScore: s.totalScore || 0,
           maxPossibleScore: s.maxPossibleScore || totalPoints,
           percentage: s.percentage || 0,
-          isPassed: !!s.isPassed,
+          isPassed: s.gradingStatus === 'PENDING' ? false : !!s.isPassed,
           tabSwitchCount: s.tabSwitchCount || 0,
           startedAt: s.startedAt,
           submittedAt: s.submittedAt,

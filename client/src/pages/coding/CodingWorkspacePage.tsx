@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import { useCodeExecutionEnabled } from '../../hooks/useCodeExecutionEnabled';
 import {
   Play,
   Send,
@@ -88,6 +89,7 @@ print(${camelName}())
 
 export const CodingWorkspacePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { enabled: codeExecEnabled } = useCodeExecutionEnabled();
   const [question, setQuestion] = useState<any>(null);
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [activeLeftTab, setActiveLeftTab] = useState<'description' | 'editorial' | 'submissions'>('description');
@@ -273,6 +275,7 @@ export const CodingWorkspacePage: React.FC = () => {
             size="sm"
             onClick={handleRunCode}
             isLoading={isRunning}
+            disabled={!codeExecEnabled}
             leftIcon={<Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />}
           >
             Run Code
@@ -282,12 +285,19 @@ export const CodingWorkspacePage: React.FC = () => {
             size="sm"
             onClick={handleSubmitCode}
             isLoading={isSubmitting}
+            disabled={!codeExecEnabled}
             leftIcon={<Send className="w-3.5 h-3.5" />}
           >
             Submit
           </Button>
         </div>
       </div>
+
+      {!codeExecEnabled && (
+        <div className="mx-4 mb-2 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs">
+          Code running is coming soon. You can still read problems and write code.
+        </div>
+      )}
 
       {/* Main Split Grid */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 px-4 pb-4 overflow-hidden">

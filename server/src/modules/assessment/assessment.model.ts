@@ -136,6 +136,7 @@ export const Assessment = model<IAssessment>('Assessment', AssessmentSchema);
 // ==========================================
 
 export type SessionStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'AUTO_SUBMITTED' | 'TERMINATED_VIOLATION';
+export type GradingStatus = 'COMPLETE' | 'PENDING';
 export type ProctoringEventType = 'TAB_SWITCH' | 'FULLSCREEN_EXIT' | 'WINDOW_BLUR' | 'COPY_PASTE_ATTEMPT';
 
 export interface IProctoringEvent {
@@ -163,6 +164,7 @@ export interface IAssessmentSession extends Document {
   userId: Types.ObjectId;
   institutionId: Types.ObjectId;
   status: SessionStatus;
+  gradingStatus: GradingStatus;
   startedAt: Date;
   submittedAt?: Date;
   expiresAt: Date;
@@ -194,6 +196,12 @@ const AssessmentSessionSchema = new Schema<IAssessmentSession>(
       type: String,
       enum: ['IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED', 'TERMINATED_VIOLATION'],
       default: 'IN_PROGRESS',
+      index: true,
+    },
+    gradingStatus: {
+      type: String,
+      enum: ['COMPLETE', 'PENDING'],
+      default: 'COMPLETE',
       index: true,
     },
     startedAt: { type: Date, default: Date.now },

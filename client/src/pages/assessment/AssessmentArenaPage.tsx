@@ -21,6 +21,7 @@ import {
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
+import { useCodeExecutionEnabled } from '../../hooks/useCodeExecutionEnabled';
 
 const getDefaultBoilerplate = (lang: string, title: string = 'solution'): string => {
   const cleanTitle = title.replace(/[^a-zA-Z0-9]/g, ' ').trim();
@@ -122,6 +123,7 @@ const SUPPORTED_LANGUAGES = [
 export const AssessmentArenaPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { enabled: codeExecEnabled } = useCodeExecutionEnabled();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [assessment, setAssessment] = useState<any>(null);
@@ -838,6 +840,7 @@ export const AssessmentArenaPage: React.FC = () => {
                       <Button
                         onClick={handleRunCode}
                         isLoading={isRunningCode}
+                        disabled={!codeExecEnabled}
                         variant="primary"
                         size="sm"
                         leftIcon={<Play className="w-3.5 h-3.5 fill-emerald-400 text-emerald-400" />}
@@ -847,6 +850,12 @@ export const AssessmentArenaPage: React.FC = () => {
                       </Button>
                     </div>
                   </div>
+
+                  {!codeExecEnabled && (
+                    <div className="px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs">
+                      Code running is coming soon. You can still read problems and write code.
+                    </div>
+                  )}
 
                   {/* Code Editor Box */}
                   <div className="relative rounded-xl border border-slate-800 overflow-hidden bg-slate-950 shadow-inner">
@@ -1173,9 +1182,15 @@ export const AssessmentArenaPage: React.FC = () => {
               <Award className="w-7 h-7" />
             </div>
             <div>
-              <h2 className="text-xl font-extrabold text-white">Assessment Submitted & Graded</h2>
+              <h2 className="text-xl font-extrabold text-white">
+                {scorecard.gradingStatus === 'PENDING'
+                  ? 'Assessment Submitted — Result Pending'
+                  : 'Assessment Submitted & Graded'}
+              </h2>
               <p className="text-xs text-slate-400 mt-1">
-                Your algorithmic execution results and answers have been evaluated.
+                {scorecard.gradingStatus === 'PENDING'
+                  ? 'Your code has been saved safely. Coding answers are pending review and final pass/fail will appear once graded.'
+                  : 'Your algorithmic execution results and answers have been evaluated.'}
               </p>
             </div>
 
@@ -1183,18 +1198,28 @@ export const AssessmentArenaPage: React.FC = () => {
               <div>
                 <span className="text-[11px] text-slate-500 uppercase tracking-wider block">Total Score</span>
                 <span className="text-lg font-mono font-bold text-brand-300">
-                  {scorecard.totalScore} / {scorecard.maxPossibleScore}
+                  {scorecard.gradingStatus === 'PENDING'
+                    ? 'Pending'
+                    : `${scorecard.totalScore} / ${scorecard.maxPossibleScore}`}
                 </span>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 uppercase tracking-wider block">Percentage</span>
-                <span className="text-lg font-mono font-bold text-white">{scorecard.percentage}%</span>
+                <span className="text-lg font-mono font-bold text-white">
+                  {scorecard.gradingStatus === 'PENDING' ? '—' : `${scorecard.percentage}%`}
+                </span>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 uppercase tracking-wider block">Status</span>
-                <Badge variant={scorecard.isPassed ? 'success' : 'danger'} className="mt-1">
-                  {scorecard.isPassed ? 'QUALIFIED' : 'NEEDS PRACTICE'}
-                </Badge>
+                {scorecard.gradingStatus === 'PENDING' ? (
+                  <Badge variant="warning" className="mt-1">
+                    Result pending
+                  </Badge>
+                ) : (
+                  <Badge variant={scorecard.isPassed ? 'success' : 'danger'} className="mt-1">
+                    {scorecard.isPassed ? 'QUALIFIED' : 'NEEDS PRACTICE'}
+                  </Badge>
+                )}
               </div>
             </div>
 

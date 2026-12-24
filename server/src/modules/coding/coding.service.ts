@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { QuestionCoding, SubmissionCoding, CodingDifficulty, CodingCategory } from './coding.model';
 import { User } from '../user/user.model';
 import { NotFoundError, ConflictError } from '../../core/utils/appError';
-import { SandboxRunner } from './runner/sandboxRunner';
+import { CodeExecutor } from './runner/codeExecutor';
 import { CodeHarnessBuilder } from './runner/codeHarness';
 import { DriverGenerator } from './runner/driverGenerator';
 
@@ -109,7 +109,7 @@ export class CodingService {
     const executableCode = CodeHarnessBuilder.assemble(language, code, starter?.driverCode);
 
     if (customInput !== undefined) {
-      const singleRes = await SandboxRunner.executeSingle(language, executableCode, customInput, question.timeLimitMs);
+      const singleRes = await CodeExecutor.executeSingle(language, executableCode, customInput, question.timeLimitMs);
       return {
         isCustomInput: true,
         output: singleRes.stdout,
@@ -126,7 +126,7 @@ export class CodingService {
       expectedOutput: s.output,
     }));
 
-    const result = await SandboxRunner.evaluateBatch(language, executableCode, sampleCases, question.timeLimitMs);
+    const result = await CodeExecutor.evaluateBatch(language, executableCode, sampleCases, question.timeLimitMs);
     return {
       isCustomInput: false,
       overallStatus: result.overallStatus === 'ACCEPTED' ? 'SAMPLE_PASSED' : result.overallStatus,
@@ -175,7 +175,7 @@ export class CodingService {
       return true;
     });
 
-    const evalResult = await SandboxRunner.evaluateBatch(language, executableCode, casesToTest, question.timeLimitMs);
+    const evalResult = await CodeExecutor.evaluateBatch(language, executableCode, casesToTest, question.timeLimitMs);
 
     // Record submission
     const submission = await SubmissionCoding.create({

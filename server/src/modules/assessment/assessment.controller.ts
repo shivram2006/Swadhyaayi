@@ -252,4 +252,22 @@ export class AssessmentController {
       next(error);
     }
   }
+
+  static async regradePendingSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const sessionId = Array.isArray(req.params.sessionId) ? req.params.sessionId[0] : req.params.sessionId;
+      const user = (req as any).user;
+      const institutionId = user?.institutionId?.toString();
+
+      if (!institutionId) {
+        throw new ValidationError('Institution context required');
+      }
+
+      const result = await AssessmentService.regradePendingSession(id, sessionId, institutionId);
+      sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

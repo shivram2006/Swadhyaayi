@@ -15,6 +15,7 @@ interface StudentResultRow {
   semester?: number;
   section?: string;
   status: string;
+  gradingStatus?: 'COMPLETE' | 'PENDING';
   totalScore: number;
   maxPossibleScore: number;
   percentage: number;
@@ -483,16 +484,20 @@ export const FacultyResultsPage: React.FC = () => {
                               {row.course ? `${row.course} · Sem ${row.semester} · ${row.section}` : '—'}
                             </td>
                             <td className="py-2.5 px-4 font-mono tabular-nums text-[#ededed]">
-                              {row.totalScore} / {row.maxPossibleScore}
+                              {row.gradingStatus === 'PENDING' ? 'Pending' : `${row.totalScore} / ${row.maxPossibleScore}`}
                             </td>
                             <td className="py-2.5 px-4 font-mono tabular-nums text-[#ededed]">
-                              {row.percentage}%
+                              {row.gradingStatus === 'PENDING' ? '—' : `${row.percentage}%`}
                             </td>
                             <td className="py-2.5 px-4">
                               {row.status === 'SUBMITTED' || row.status === 'AUTO_SUBMITTED' ? (
-                                <Badge variant={row.isPassed ? 'success' : 'danger'} size="sm">
-                                  {row.isPassed ? 'Passed' : 'Failed'}
-                                </Badge>
+                                row.gradingStatus === 'PENDING' ? (
+                                  <Badge variant="warning" size="sm">Result pending</Badge>
+                                ) : (
+                                  <Badge variant={row.isPassed ? 'success' : 'danger'} size="sm">
+                                    {row.isPassed ? 'Passed' : 'Failed'}
+                                  </Badge>
+                                )
                               ) : (
                                 <Badge variant="warning" size="sm">In Progress</Badge>
                               )}
