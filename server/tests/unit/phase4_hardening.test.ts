@@ -34,9 +34,16 @@ describe('Phase 4 & 5 Hardening Checks', () => {
     expect(ready.status).toBe(503);
     expect(ready.body?.error?.code).toBe('DATABASE_UNAVAILABLE');
 
-    const dataRoute = await request(app).get('/api/v1/auth/institutions');
-    expect(dataRoute.status).toBe(503);
-    expect(dataRoute.body?.error?.code).toBe('DATABASE_UNAVAILABLE');
+    const prevCheck = process.env.TEST_DB_READY_CHECK;
+    process.env.TEST_DB_READY_CHECK = 'true';
+    try {
+      const dataRoute = await request(app).get('/api/v1/auth/institutions');
+      expect(dataRoute.status).toBe(503);
+      expect(dataRoute.body?.error?.code).toBe('DATABASE_UNAVAILABLE');
+    } finally {
+      if (prevCheck === undefined) delete process.env.TEST_DB_READY_CHECK;
+      else process.env.TEST_DB_READY_CHECK = prevCheck;
+    }
 
     // Restore readyState getter descriptor if possible
     Object.defineProperty(mongoose.connection, 'readyState', { value: 1, configurable: true });

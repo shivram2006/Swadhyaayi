@@ -127,6 +127,7 @@ export const createApp = (): Application => {
   });
 
   // Fail fast with 503 DATABASE_UNAVAILABLE while MongoDB is disconnected
+  // (skipped in mocked NODE_ENV=test runs unless explicitly opted into via process.env.TEST_DB_READY_CHECK='true')
   app.use('/api/v1', (req: Request, res: Response, next: NextFunction) => {
     if (
       req.path === '/health' ||
@@ -134,6 +135,9 @@ export const createApp = (): Application => {
       req.path === '/features' ||
       req.path === '/auth/csrf-token'
     ) {
+      return next();
+    }
+    if (process.env.NODE_ENV === 'test' && process.env.TEST_DB_READY_CHECK !== 'true') {
       return next();
     }
     if (mongoose.connection.readyState !== 1) {

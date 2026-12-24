@@ -219,17 +219,23 @@ describe('Razorpay Payment Order & Raw-Body HMAC Webhook Tests', () => {
 
   it('makes simulated payments impossible in production (returns 402)', async () => {
     process.env.NODE_ENV = 'production';
+    const mongooseMod = await import('mongoose');
+    const prevState = mongooseMod.default.connection.readyState;
+    Object.defineProperty(mongooseMod.default.connection, 'readyState', { value: 1, configurable: true });
+    try {
+      const rStudent = await request(app)
+        .post('/api/v1/subscriptions/student/activate')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ plan: 'PRO_ANNUAL', paymentVerifiedToken: 'fake-token' });
+      expect(rStudent.status).toBe(402);
 
-    const rStudent = await request(app)
-      .post('/api/v1/subscriptions/student/activate')
-      .set('Authorization', `Bearer ${studentToken}`)
-      .send({ plan: 'PRO_ANNUAL', paymentVerifiedToken: 'fake-token' });
-    expect(rStudent.status).toBe(402);
-
-    const rInst = await request(app)
-      .post('/api/v1/subscriptions/upgrade')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ tier: 'ENTERPRISE_UNIVERSITY', billingCycle: 'ANNUAL' });
-    expect(rInst.status).toBe(402);
+      const rInst = await request(app)
+        .post('/api/v1/subscriptions/upgrade')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tier: 'ENTERPRISE_UNIVERSITY', billingCycle: 'ANNUAL' });
+      expect(rInst.status).toBe(402);
+    } finally {
+      Object.defineProperty(mongooseMod.default.connection, 'readyState', { value: prevState, configurable: true });
+    }
   });
 });
