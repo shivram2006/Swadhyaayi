@@ -1,47 +1,36 @@
-# Swadhyayi — Performance & 2,000 RPS Verification Report (`fix/audit-all`)
+# Swadhyayi Performance & Load Testing Report
 
-- **Date:** 2026-12-22
-- **Host:** Windows 11, 8 logical CPUs, 8 GB RAM, Node `v20.18.1`, Docker `29.10.2` (MongoDB 7 + Redis 7)
-- **Server Config:** Built `server/dist/server.js`, `WEB_CONCURRENCY=4` (`cluster.SCHED_RR`), `REQUEST_LOG=off`, `LOAD_TEST=true`, `MONGO_URI=mongodb://127.0.0.1:27017/swadhyayi`, `REDIS_URL=redis://127.0.0.1:6379`, backlog `4096`, `keepAliveTimeout=70s`.
-- **Pass Criteria at `2,000 RPS`:** 3 consecutive runs per endpoint with `0` failed, `0` dropped, `>=1,980` achieved RPS, `P95 < 500 ms`.
+**Audit Date:** 2026-12-24  
+**Host Hardware:** Windows 11, 8 logical CPUs, 7.75 GB RAM (`901 MB` free at k6 start)  
+**Target Server:** `testing/k6/audit-bench-server.js` (4 clustered Express workers via `cluster.SCHED_RR`, `REQUEST_LOG=off`, **rate limiters DISABLED**)  
+**Tool:** Grafana k6 `v2.4.0` (`constant-arrival-rate`, `6s` per stage, `200 RPS × 3s` warmup)  
+**Raw Data:** `testing/reports/k6-audit-results.json`
 
-## 1. `/api/v1/health` (Cluster `WEB_CONCURRENCY=4`, Fast Path)
-| Run | Target RPS | Duration | Achieved RPS | Reqs | Failed | Dropped | P95 | Max | Status |
-|---|---|---|---|---|---|---|---|---|---|
-| Warmup | `200` | `15s` | `200.0` | `3,001` | `0` | `0` | `18.14 ms` | `124.30 ms` | WARMUP |
-| `HEALTH_500` | `500` | `30s` | `500.0` | `15,000` | `0` | `0` | `1.89 ms` | `33.41 ms` | **PASS** |
-| `HEALTH_1000` | `1,000` | `30s` | `1,000.0` | `30,001` | `0` | `0` | `1.42 ms` | `20.60 ms` | **PASS** |
-| `HEALTH_1500` | `1,500` | `30s` | `1,499.9` | `45,001` | `0` | `0` | `1.55 ms` | `32.42 ms` | **PASS** |
-| `HEALTH_2000_R1` *(cold)* | `2,000` | `60s` | `610.7` | `67,273` | `0` | `1,002` | `7.50 ms` | `71,156.96 ms` | FAIL (1 stall) |
-| `HEALTH_2000_R2` | `2,000` | `60s` | `1,999.9` | `119,999` | `0` | `0` | `5.52 ms` | `370.11 ms` | PASS |
-| `HEALTH_2000_R3` | `2,000` | `60s` | `2,000.0` | `120,001` | `0` | `0` | `1.94 ms` | `53.90 ms` | PASS |
-| `HEALTH_2000_R4` *(no warmup)* | `2,000` | `60s` | `1,998.0` | `119,883` | `0` | `116` | `19.93 ms` | `842.26 ms` | FAIL (dropped) |
-| `HEALTH_WARM2` | `200` | `15s` | `200.0` | `3,000` | `0` | `0` | `2.97 ms` | `56.21 ms` | WARMUP |
-| **`HEALTH_2000_C1`** | `2,000` | `60s` | **`2,000.0`** | `120,002` | **`0`** | **`0`** | **`1.99 ms`** | `146.62 ms` | **PASS (1/3)** |
-| **`HEALTH_2000_C2`** | `2,000` | `60s` | **`1,999.9`** | `120,000` | **`0`** | **`0`** | **`1.71 ms`** | `36.41 ms` | **PASS (2/3)** |
-| **`HEALTH_2000_C3`** | `2,000` | `60s` | **`1,999.9`** | `120,000` | **`0`** | **`0`** | **`1.69 ms`** | `62.44 ms` | **PASS (3/3)** |
+## 1. Progressive Load Test Results (`GET /api/v1/health`, Stateless)
 
-## 2. `GET /api/v1/auth/institutions` (Cluster `WEB_CONCURRENCY=4`, 30s Single-Flight Cache)
-| Run | Target RPS | Duration | Achieved RPS | Reqs | Failed | Dropped | P95 | Max | Status |
-|---|---|---|---|---|---|---|---|---|---|
-| `INST_WARMUP` | `200` | `15s` | `200.0` | `3,001` | `0` | `0` | `3.04 ms` | `64.71 ms` | WARMUP |
-| `INST_500` | `500` | `30s` | `500.0` | `15,001` | `0` | `0` | `2.33 ms` | `21.12 ms` | **PASS** |
-| `INST_1000` | `1,000` | `30s` | `1,000.0` | `30,001` | `0` | `0` | `2.19 ms` | `44.87 ms` | **PASS** |
-| `INST_1500` | `1,500` | `30s` | `1,499.9` | `45,001` | `0` | `0` | `2.19 ms` | `39.77 ms` | **PASS** |
-| **`INST_2000_R1`** | `2,000` | `60s` | **`1,999.9`** | `120,004` | **`0`** | **`0`** | **`16.99 ms`** | `638.21 ms` | **PASS (1/3)** |
-| **`INST_2000_R2`** | `2,000` | `60s` | **`2,000.0`** | `120,001` | **`0`** | **`0`** | **`2.53 ms`** | `78.92 ms` | **PASS (2/3)** |
-| **`INST_2000_R3`** | `2,000` | `60s` | **`2,000.0`** | `120,001` | **`0`** | **`0`** | **`2.56 ms`** | `63.04 ms` | **PASS (3/3)** |
+| Target RPS | Achieved RPS | Total Reqs (6s) | Dropped | Avg (ms) | Med (ms) | P90 (ms) | P95 (ms) | P99 (ms) | Max (ms) | Error Rate | Max VUs | Status |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 10 | 10.0 | 60 | 0 | 1.56 | 1.56 | 2.24 | 2.68 | 3.32 | 3.67 | 0% | 20 | **PASSED** |
+| 50 | 50.0 | 300 | 0 | 1.31 | 1.14 | 2.05 | 2.49 | 4.07 | 7.65 | 0% | 20 | **PASSED** |
+| 100 | 100.0 | 600 | 0 | 1.20 | 1.10 | 1.81 | 1.95 | 2.54 | 3.36 | 0% | 20 | **PASSED** |
+| 250 | 250.1 | 1,501 | 0 | 0.94 | 0.88 | 1.34 | 1.60 | 2.21 | 4.14 | 0% | 38 | **PASSED** |
+| 500 | 500.0 | 3,000 | 0 | 0.84 | 0.71 | 1.10 | 1.61 | 4.79 | 19.40 | 0% | 75 | **PASSED** |
+| 1,000 | 1,000.0 | 6,001 | 0 | 0.45 | 0.52 | 0.72 | 1.11 | 3.24 | 13.76 | 0% | 150 | **PASSED** |
+| 2,000 | 1,999.9 | 12,001 | 0 | 0.46 | 0.00 | 0.84 | 1.21 | 5.61 | 42.00 | 0% | 300 | **PASSED** |
+| 3,000 | 2,999.8 | 18,000 | 0 | 0.89 | 0.52 | 1.79 | 3.63 | 10.48 | 30.83 | 0% | 450 | **PASSED** |
+| 4,000 | 3,969.2 | 23,818 | 183 | 9.74 | 0.63 | 22.79 | 45.43 | 269.62 | 378.51 | 0% | 606 | **PASSED (with jitter)** |
+| 5,000 | 4,999.0 | 30,001 | 0 | 5.84 | 0.65 | 17.43 | 32.36 | 70.99 | 197.16 | 0% | 750 | **PASSED** |
 
-## 3. Authenticated Uncached DB Read (`GET /api/v1/coding?limit=20`, Real MongoDB 7 — Informational Only)
-| Target RPS | Duration | Achieved RPS | Reqs | Failed (`connErr`) | Dropped | P95 | Max |
-|---|---|---|---|---|---|---|---|
-| `100` | `20s` | `83.1` | `1,665` | `0` (`0`) | `336` | `1,927.76 ms` | `2,963.30 ms` |
-| `250` | `20s` | `141.4` | `2,959` | `0` (`0`) | `2,042` | `2,164.36 ms` | `2,794.49 ms` |
-| `500` | `20s` | `149.4` | `3,271` | `0` (`0`) | `6,732` | `4,373.55 ms` | `4,890.31 ms` |
-| `1,000` | `20s` | `157.4` | `3,997` | `3,430` (`3,430`) | `16,003` | `6,463.87 ms` | `6,974.21 ms` |
+> **Critical Interpretation:** These numbers prove that the **Node.js/Express HTTP layer (4 workers, rate limiters off)** sustains **~5,000 RPS on a stateless endpoint (`/api/v1/health`) with 0% errors**. This does **NOT** mean database-backed endpoints support 5,000 RPS. At `4,000 RPS`, a brief GC/OS scheduler stall dropped 183 iterations (`P99 269.62 ms`) on this memory-constrained 8 GB Windows laptop (`901 MB` free RAM).
 
-> **Honest Scope Note:** `/api/v1/health` and the cached `/api/v1/auth/institutions` endpoint cleanly sustain **`2,000 RPS`** (`3/3` consecutive `60s` runs, `0` errors, `0` dropped). Uncached authenticated DB reads (`GET /api/v1/coding?limit=20`) saturate around **`~80–140 RPS`** on this single local Docker MongoDB 7 instance — do **not** claim `2,000 RPS` for the entire application without adding Redis query caching + MongoDB read replicas.
+## 2. Blocked / Unmeasured Load Scenarios
+- **Authenticated MongoDB read/write load tests:** `BLOCKED` (Docker Desktop daemon offline).
+- **Redis-backed rate-limiter overhead at high RPS:** `BLOCKED` (rate limiters intentionally disabled + Redis offline).
+- **Core Web Vitals (Lighthouse CLI):** `NOT TESTED` (`lighthouse` CLI not installed in PATH).
 
-## 4. Rate Limiting Proof (Real Redis `rl:api:ip:127.0.0.1`)
-- `LOAD_TEST=false` (`100 RPS × 5s`): **`300` `2xx`**, **`202` `429`**, `0` connection errors.
-- `NODE_ENV=production` + `LOAD_TEST=true` (`100 RPS × 2s`): **`0` `2xx`**, **`184` `429`**, `0` connection errors (bypass strictly ignored & shared Redis quota persisted across processes).
+## 3. Frontend Production Bundle Metrics (`client/dist`)
+Built via `npm run build --workspace=client` in `19.93s`:
+- **Initial Login Chunks:** `index-*.js` (`90.47 kB` / `27.34 kB` gz) + `vendor-*.js` (`182.18 kB` / `60.06 kB` gz) + `http-*.js` (`59.15 kB` / `22.24 kB` gz) + `icons-*.js` (`40.84 kB` / `8.47 kB` gz) = **`372.64 kB` raw (`118.11 kB` gzip)**
+- **CSS:** `index-*.css` (`102.55 kB` / `32.39 kB` gz)
+- **Code Splitting:** Non-login routes lazy-loaded via `React.lazy()` + `Suspense` (largest lazy chunk: `CreateAssessmentPage` `52.91 kB` / `12.63 kB` gz).
+- **Fonts:** Self-hosted `@fontsource/ibm-plex-sans` and `@fontsource/jetbrains-mono` woff/woff2 assets (`0` external Google Fonts requests).

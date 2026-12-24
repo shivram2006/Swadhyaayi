@@ -1,48 +1,27 @@
-# Swadhyayi — Networking & Infrastructure Audit Report
+# Swadhyayi Networking & Infrastructure Audit Report
 
-- **Date:** 2026-12-22 (`fix/audit-hardening` @ `2866449`)
-- **Scope:** Localhost interfaces, HTTP response headers, CORS, compression, DNS (`localhost`), Dockerfiles, `docker-compose.yml`, `nginx/nginx.conf`, and `.github/workflows/ci.yml`. *(No external port scans or production URLs probed.)*
+**Audit Date:** 2026-12-24  
+**Scope:** Local loopback (`127.0.0.1`), repository infrastructure configs (`nginx/nginx.conf`, `docker-compose.yml`, `docker-compose.dev.yml`, `client/Dockerfile`, `server/Dockerfile`).
 
-## 1. Listening Ports & Interface Bindings (`netstat -ano`)
-| Port | Binding | Process | Assessment |
-|---|---|---|---|
-| `3000` | `127.0.0.1:3000` | Vite dev server | **PASSED** (loopback only) |
-| `8001` | `127.0.0.1:8001` | Python `avatar-engine` | **PASSED** (loopback only) |
-| `5000` | `0.0.0.0:5000` | Express API dev server | **POTENTIAL ISSUE (`BUG-AUD-08`)** — exposed to LAN; bind to `127.0.0.1` in local dev |
-| `6379` / `27017` | Not listening locally | — | Docker Desktop missing |
+## 1. Local Ports & DNS
+- **Listening Ports (baseline before/after audit):** None of `80, 443, 3000, 4173, 5000, 5060, 6379, 8001, 8080, 27017` left open after audit cleanup.
+- **Docker Daemon:** `com.docker.service` is `Stopped`; named pipe `//./pipe/dockerDesktopLinuxEngine` absent.
+- **DNS (`nslookup localhost`):** Host DNS server (`fe80::4663:c2ff:fe3a:cd20`) returned `Non-existent domain` for `localhost` (normal Windows hosts-file behavior — `localhost` resolves via OS resolver rather than upstream DNS; proxy correctly targets `127.0.0.1` instead of `localhost` to avoid IPv6 fallback delays).
 
-Active outbound TCP connections from PID `11668` (`:5000`) to MongoDB Atlas (`:27017`) were observed; therefore zero load/active scans targeted `:5000`.
+## 2. HTTP & Proxy Verification (Live Local Express)
+- **Keep-Alive:** `Connection: keep-alive`, Express server sets `keepAliveTimeout = 70_000 ms` and `headersTimeout = 75_000 ms` (safely above Nginx `keepalive_timeout 65`).
+- **Compression:** `compression({ threshold: 1024 })` active; `/api/v1/health` and `/` returned uncompressed (`< 1024 bytes` threshold, expected).
+- **Helmet Headers:** `X-Powered-By` stripped; `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `HSTS`, `COOP`, `CORP` active.
+- **Trust Proxy:** `app.set('trust proxy', 1)` configured for Render/Nginx.
 
-## 2. HTTP Response Headers & Networking (`curl.exe`)
-- **Frontend Production Preview (`http://127.0.0.1:4173/login`):**
-  - `HTTP/1.1 200 OK`, `Connection: keep-alive`, `Keep-Alive: timeout=5`
-  - `X-Content-Type-Options: nosniff` ✅
-  - `X-Frame-Options: SAMEORIGIN` ✅
-  - `Referrer-Policy: strict-origin-when-cross-origin` ✅
-  - `Permissions-Policy: camera=(), geolocation=(), microphone=(self)` ✅
-  - `Content-Security-Policy`: strict (`default-src 'self'`, **no Google Fonts**) ✅ *(replace `https://*.onrender.com` with exact prod API origin)*
-- **Express API (`http://127.0.0.1:5057/api/v1/health`):**
-  - Helmet headers live: `CSP`, `COOP: same-origin`, `CORP: same-origin`, `HSTS: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `X-XSS-Protection: 0` ✅
-  - `RateLimit-Policy: 300;w=900`, `RateLimit-Limit: 300`, `RateLimit-Remaining: 298` ✅
-  - `Vary: Origin, Accept-Encoding` (compression middleware enabled) ✅
-  - Evil CORS origin (`https://evil-attacker.example`): `Access-Control-Allow-Origin` **omitted** ✅
-  - `http://127.0.0.1:4173` CORS origin: **blocked** (`BUG-AUD-11`) — causes `/register-student` fetch failure on `vite preview`.
+## 3. Reverse Proxy & Container Config Audit (`nginx/nginx.conf`, `docker-compose.yml`)
+- **TLS Configuration:** Port `80` redirects `301` to HTTPS; Port `443` enables `http2`, `TLSv1.2 TLSv1.3`, `ssl_prefer_server_ciphers on`, and HSTS (`max-age=31536000; includeSubDomains`). *(Live TLS handshake via `openssl` not executed — `openssl` not in PATH and Nginx container offline.)*
+- **Server Tokens:** `server_tokens off` enabled.
+- **Duplicate Header Prevention:** `proxy_hide_header` configured on `/api/` and `/`. *(Minor gap: `COOP` and `CORP` not explicitly set/hidden in Nginx.)*
+- **Rate Limiting:** `limit_req_zone` defined at `50r/s` (`limit_req_status 429`), **but `limit_req` inside `location /api/` is currently commented out** for load testing (`BUG-NEW-01`).
+- **Docker Compose Isolation:** `mongo`, `redis`, `sandbox-worker`, `api`, and `client` publish **no** host ports in `docker-compose.yml`; only `nginx` (`80`/`443`) is public. Only `sandbox-worker` mounts `/var/run/docker.sock`.
+- **Secrets Injection:** `docker-compose.yml` enforces `${VAR:?}` for Mongo, Redis, JWT, and Sandbox secrets.
+- **Pre-built Image Caveat:** `docker-compose.yml` references `swadhyayi-sandbox:1.0` without building it in compose (must be built before `docker compose up`).
 
-## 3. DNS & TLS
-- `nslookup localhost` → **`127.0.0.1`** (**PASSED**).
-- Production TLS certificate validity, expiration, HTTP→HTTPS redirect, HTTP/2/HTTP/3, MX/SPF/DKIM/DMARC: **NOT TESTED** (no production domain authorized in this session).
-
-## 4. Infrastructure Config Findings
-- **`docker-compose.yml`:**
-  - `BUG-AUD-01` (**Critical**): hardcoded JWT secrets (`lines 53-54`).
-  - `BUG-AUD-02` (**High**): `27017` and `6379` exposed on `0.0.0.0` with no authentication.
-  - `BUG-AUD-03` (**High**): sets `REDIS_HOST`/`REDIS_PORT` instead of `REDIS_URL`.
-- **`nginx/nginx.conf`:**
-  - `BUG-AUD-05` (**High**): no `443 ssl` TLS block, no CSP, deprecated `X-XSS-Protection: 1; mode=block`.
-  - Positive: `gzip on`, `keepalive 32` upstream, `limit_req_zone` (`50r/s`, burst `100`).
-- **`client/Dockerfile`:**
-  - `BUG-AUD-04` (**High**): zero security headers in containerized Nginx static config.
-- **`server/Dockerfile`:**
-  - `BUG-AUD-06` (**High**): no Docker CLI for `SandboxRunner`; retains unnecessary `python3`/`gcc`/`g++`.
-- **`.github/workflows/ci.yml`:**
-  - `BUG-AUD-03` (`REDIS_HOST` vs `REDIS_URL`) & `BUG-AUD-15` (runs `sandbox_runner.test.ts` without sandbox Docker image).
+## 4. External / Production Infrastructure
+- **Public DNS / MX / SPF / DKIM / DMARC / Live SSL Certificate / Port Scan:** **NOT TESTED** (no authorized production hostname configured in repo docs — see `BUG-AUD-12`).

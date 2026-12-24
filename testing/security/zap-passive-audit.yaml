@@ -1,0 +1,41 @@
+env:
+  contexts:
+    - name: "swadhyayi-audit-passive"
+      urls:
+        - "http://127.0.0.1:4173"
+        - "http://127.0.0.1:5000/api/v1/health"
+      includePaths:
+        - "http://127.0.0.1:4173.*"
+        - "http://127.0.0.1:5000/api/v1/health.*"
+  parameters:
+    failOnError: false
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "swadhyayi-audit-passive"
+      url: "http://127.0.0.1:4173/login"
+      maxDuration: 1
+      maxDepth: 2
+  - type: spider
+    parameters:
+      context: "swadhyayi-audit-passive"
+      url: "http://127.0.0.1:5000/api/v1/health"
+      maxDuration: 1
+      maxDepth: 1
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "C:/Users/shivr/Desktop/Swadhyay/testing/reports/zap"
+      reportFile: "zap-audit-passive.json"
+      reportTitle: "Swadhyayi Live ZAP 2.17.1 Passive Scan"
+      displayReport: false
