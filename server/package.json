@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "seed": "ts-node-dev --transpile-only src/scripts/seed.ts",
+    "seed:jcrc": "ts-node-dev --transpile-only src/scripts/seed_jcrc.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

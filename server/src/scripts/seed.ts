@@ -7,6 +7,7 @@ import { seedInitialCodingProblems } from '../modules/coding/coding.seed';
 import { seedInitialAptitudeQuestions } from '../modules/aptitude/aptitude.seed';
 import { seedRoadmaps } from '../modules/roadmap/roadmap.seed';
 import { seedDemoAssessments } from '../modules/assessment/assessment.seed';
+import { seedJcrcData } from './seed_jcrc';
 
 export const seedDatabase = async () => {
   try {
@@ -229,6 +230,9 @@ export const seedDatabase = async () => {
 
     console.log('[SEED] Pre-seeding Institutional Mock Placement Assessment...');
     await seedDemoAssessments();
+
+    console.log('[SEED] Pre-seeding JCRC Test Accounts (Deveshwari, Mukesh Vyas, Shivram Sharma)...');
+    await seedJcrcData({ connect: false, closeConnection: false });
 
     console.log('\n======================================================');
     console.log('✅ SWADHYAYI DEMO ENVIRONMENT SEEDED SUCCESSFULLY!');
