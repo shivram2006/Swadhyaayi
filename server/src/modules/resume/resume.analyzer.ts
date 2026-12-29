@@ -84,6 +84,106 @@ const METRIC_PATTERNS = [
   /\b(first|second|third|1st|2nd|3rd)\s*(place|rank|prize)\b/i, // competitive achievements
 ];
 
+export const KEYWORD_SYNONYMS: Record<string, string[]> = {
+  'c++': ['c++', 'cpp', 'c/c++', 'cplusplus', 'c plus plus'],
+  'c#': ['c#', 'csharp', 'c-sharp'],
+  'java': ['java', 'core java', 'java se', 'java ee', 'jdk', 'jvm'],
+  'javascript': ['javascript', 'ecmascript', 'es6', 'es6+', 'react.js', 'node.js', 'js'],
+  'typescript': ['typescript', 'ts'],
+  'python': ['python', 'python3', 'py'],
+  'go': ['go', 'golang'],
+  'sql': ['sql', 'postgresql', 'postgres', 'mysql', 'sqlite', 'mssql', 'sql server', 'pl/sql', 't-sql', 'oracle sql'],
+  'postgresql': ['postgresql', 'postgres', 'psql'],
+  'mongodb': ['mongodb', 'mongo', 'mongoose'],
+  'node.js': ['node.js', 'nodejs', 'node js', 'node'],
+  'react': ['react', 'react.js', 'reactjs'],
+  'next.js': ['next.js', 'nextjs', 'next js'],
+  'express': ['express', 'express.js', 'expressjs'],
+  'tailwind css': ['tailwind css', 'tailwind', 'tailwindcss'],
+  'html5': ['html5', 'html'],
+  'css3': ['css3', 'css'],
+  'rest api': ['rest api', 'rest apis', 'restful api', 'restful apis', 'restful'],
+  'git': ['git', 'github', 'gitlab', 'bitbucket', 'version control'],
+  'docker': ['docker', 'containerization', 'containers'],
+  'kubernetes': ['kubernetes', 'k8s'],
+  'ci/cd': ['ci/cd', 'cicd', 'continuous integration', 'continuous deployment', 'github actions', 'jenkins', 'gitlab ci'],
+  'data structures': ['data structures', 'data structure', 'dsa', 'data structures and algorithms', 'data structures & algorithms'],
+  'algorithms': ['algorithms', 'algorithm', 'dsa', 'data structures and algorithms', 'data structures & algorithms'],
+  'dsa': ['dsa', 'data structures and algorithms', 'data structures & algorithms', 'data structures'],
+  'object-oriented programming': ['object-oriented programming', 'object oriented programming', 'oop', 'oops', 'object oriented design', 'ood'],
+  'oop': ['oop', 'oops', 'object-oriented programming', 'object oriented programming'],
+  'problem solving': ['problem solving', 'problem-solving', 'analytical problem solving', 'competitive programming'],
+  'operating systems': ['operating systems', 'operating system', 'linux os', 'posix', 'OS'],
+  'database management': ['database management', 'database management system', 'database management systems', 'dbms', 'rdbms', 'relational database', 'DB'],
+  'database': ['database', 'databases', 'dbms', 'rdbms', 'database management', 'sql', 'nosql', 'mongodb', 'postgresql', 'mysql', 'DB'],
+  'computer networks': ['computer networks', 'computer networking', 'computer network', 'networks', 'networking', 'tcp/ip', 'osi model', 'CN'],
+  'networking': ['networking', 'computer networks', 'networks', 'tcp/ip', 'dns', 'http'],
+  'concurrency': ['concurrency', 'concurrent programming', 'multithreading', 'multi-threading', 'parallelism', 'async', 'asynchronous', 'async/await'],
+  'multithreading': ['multithreading', 'multi-threading', 'concurrency', 'parallel programming', 'threads'],
+  'system design': ['system design', 'hld', 'lld', 'high level design', 'low level design', 'distributed systems', 'scalable architecture'],
+  'machine learning': ['machine learning', 'ML'],
+  'deep learning': ['deep learning', 'DL'],
+  'nlp': ['nlp', 'natural language processing'],
+  'computer vision': ['computer vision', 'opencv', 'CV'],
+  'aws': ['aws', 'amazon web services'],
+  'gcp': ['gcp', 'google cloud', 'google cloud platform'],
+  'full stack': ['full stack', 'full-stack', 'fullstack'],
+  'software engineering': ['software engineering', 'software engineer', 'software development', 'sde', 'swe'],
+  'async': ['async', 'asynchronous', 'async/await', 'promises', 'concurrency'],
+  'testing': ['testing', 'unit testing', 'integration testing', 'jest', 'vitest', 'junit', 'pytest', 'cypress', 'playwright'],
+  'debugging': ['debugging', 'debug', 'troubleshooting'],
+  'agile': ['agile', 'scrum', 'kanban', 'sprint'],
+  'web performance': ['web performance', 'core web vitals', 'lighthouse', 'performance optimization'],
+  'responsive design': ['responsive design', 'responsive', 'mobile-first'],
+  'ui/ux': ['ui/ux', 'ui', 'ux', 'user experience', 'user interface'],
+  'data analysis': ['data analysis', 'data analytics', 'eda'],
+  'caching': ['caching', 'cache', 'redis', 'memcached'],
+  'monitoring': ['monitoring', 'observability', 'prometheus', 'grafana'],
+  'shell scripting': ['shell scripting', 'shell script', 'bash'],
+};
+
+const CASE_SENSITIVE_SHORT_ALIASES = new Set(['OS', 'DB', 'CN', 'CV', 'ML', 'DL']);
+
+function escapeRegex(s: string): string {
+  return s.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+}
+
+/**
+ * Matches a technical term safely using custom non-word boundaries so that:
+ * - `c++` / `c#` / `node.js` / `ci/cd` match accurately (unlike broken `\b`)
+ * - `java` NEVER falsely matches inside `javascript`
+ * - Short abbreviations (`OS`, `DB`, `CN`, `CV`, `ML`, `DL`) stay case-sensitive
+ *   unless appearing inside a structured skills blob.
+ */
+export function matchesTechTerm(text: string, term: string, skillsText?: string): boolean {
+  const escaped = escapeRegex(term);
+  const pattern = `(?:^|[^a-zA-Z0-9+#])${escaped}(?:$|[^a-zA-Z0-9+#])`;
+
+  if (CASE_SENSITIVE_SHORT_ALIASES.has(term)) {
+    const strictRe = new RegExp(pattern);
+    if (strictRe.test(text)) return true;
+    // Allow lowercase alias (e.g. "db", "os") only inside structured skills fields
+    if (skillsText && new RegExp(pattern, 'i').test(skillsText)) return true;
+    return false;
+  }
+
+  // Extra safety for single word "go" so normal English "go to" doesn't match
+  if (term === 'go') {
+    const strictGo = /(?:^|[^a-zA-Z0-9+#])(Go|Golang|GO)(?:$|[^a-zA-Z0-9+#])/;
+    if (strictGo.test(text)) return true;
+    if (skillsText && new RegExp(pattern, 'i').test(skillsText)) return true;
+    return false;
+  }
+
+  return new RegExp(pattern, 'i').test(text);
+}
+
+export function matchesKeywordWithSynonyms(text: string, keyword: string, skillsText?: string): boolean {
+  const key = keyword.toLowerCase();
+  const variants = KEYWORD_SYNONYMS[key] || [keyword];
+  return variants.some((v) => matchesTechTerm(text, v, skillsText));
+}
+
 export interface IATSAnalysisResult {
   totalScore: number;
   sectionScores: {
@@ -104,7 +204,7 @@ export interface IATSAnalysisResult {
 }
 
 export class ResumeAnalyzer {
-  static analyze(resume: any, customJobDescription?: string): IATSAnalysisResult {
+  static analyze(resume: any, customJobDescription?: string, rawText?: string): IATSAnalysisResult {
     const formattingIssues: string[] = [];
     const allBullets: string[] = [];
 
@@ -282,34 +382,41 @@ export class ResumeAnalyzer {
     const targetRole: TargetRole = (resume.targetRole as TargetRole) || 'sde';
     let expectedKeywords: string[] = TRACK_KEYWORDS[targetRole] || TRACK_KEYWORDS.sde;
 
-    // If custom JD provided, extract key technical tokens from JD
+    // Search across full resume (skills, summary, projects, experience, education, achievements, certs & optional rawText)
+    const skillsTextBlob = [
+      JSON.stringify(resume.skills || {}),
+      rawText ? '' : '',
+    ].join(' ');
+
+    const resumeTextBlob = [
+      resume.summary || '',
+      skillsTextBlob,
+      JSON.stringify(resume.projects || []),
+      JSON.stringify(resume.experience || []),
+      JSON.stringify(resume.education || []),
+      JSON.stringify(resume.achievements || []),
+      JSON.stringify(resume.certifications || []),
+      rawText || resume.rawText || '',
+    ].join(' ');
+
+    // If custom JD provided, extract matching known engineering keywords using synonym-aware matcher
     if (customJobDescription && customJobDescription.trim().length > 30) {
-      const jdWords = customJobDescription.toLowerCase().replace(/[^a-z0-9\s#+.]/g, ' ').split(/\s+/).filter(Boolean);
-      // Filter unique JD keywords matching known engineering keywords
       const allKnownKeywords = Array.from(
         new Set(Object.values(TRACK_KEYWORDS).flat())
       );
-      const jdMatches = allKnownKeywords.filter((kw) => customJobDescription.toLowerCase().includes(kw));
+      const jdMatches = allKnownKeywords.filter((kw) =>
+        matchesKeywordWithSynonyms(customJobDescription, kw)
+      );
       if (jdMatches.length >= 5) {
         expectedKeywords = jdMatches;
       }
     }
 
-    // Search for keywords in entire resume text (skills, summary, project titles, techStacks, bullets)
-    const resumeTextBlob = [
-      resume.summary || '',
-      JSON.stringify(resume.skills || {}),
-      JSON.stringify(resume.projects || []),
-      JSON.stringify(resume.experience || []),
-    ].join(' ').toLowerCase();
-
     const matchedKeywords: string[] = [];
     const missingKeywords: string[] = [];
 
     expectedKeywords.forEach((kw) => {
-      // Check word boundary or substring for tech terms
-      const regex = new RegExp(`\\b${kw.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i');
-      if (regex.test(resumeTextBlob) || resumeTextBlob.includes(kw.toLowerCase())) {
+      if (matchesKeywordWithSynonyms(resumeTextBlob, kw, skillsTextBlob)) {
         matchedKeywords.push(kw);
       } else {
         missingKeywords.push(kw);

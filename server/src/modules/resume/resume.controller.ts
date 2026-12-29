@@ -25,7 +25,7 @@ export class ResumeController {
       }
 
       const structuredResume = ResumeParser.parseTextToResume(text, targetRole as any);
-      const analysis = ResumeAnalyzer.analyze(structuredResume, customJobDescription);
+      const analysis = ResumeAnalyzer.analyze(structuredResume, customJobDescription, text);
 
       sendSuccess(res, {
         analysis,

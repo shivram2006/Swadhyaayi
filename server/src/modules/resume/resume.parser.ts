@@ -1,4 +1,5 @@
 import { TargetRole } from './resume.model';
+import { matchesKeywordWithSynonyms, matchesTechTerm } from './resume.analyzer';
 
 export class ResumeParser {
   /**
@@ -141,15 +142,17 @@ export class ResumeParser {
       ],
       toolsAndCloud: [
         'docker', 'kubernetes', 'aws', 'git', 'github', 'ci/cd', 'linux',
-        'bash', 'postman', 'nginx', 'jenkins', 'gcp', 'azure', 'terraform', 'kafka', 'rabbitmq'
+        'bash', 'postman', 'nginx', 'jenkins', 'gcp', 'azure', 'terraform', 'kafka', 'rabbitmq',
+        'jest', 'vitest', 'junit', 'pytest', 'playwright'
       ],
       coreFundamentals: [
         'data structures', 'algorithms', 'dsa', 'object-oriented programming', 'oop',
-        'system design', 'dbms', 'operating systems', 'computer networks', 'rest api', 'microservices'
+        'problem solving', 'system design', 'database management', 'dbms',
+        'operating systems', 'computer networks', 'concurrency', 'multithreading',
+        'rest api', 'microservices', 'async'
       ],
     };
 
-    const lowerRaw = rawText.toLowerCase();
     const skills: any = {
       languages: [],
       frameworks: [],
@@ -158,14 +161,31 @@ export class ResumeParser {
       coreFundamentals: [],
     };
 
+    const skillsSectionText = sectionBlocks.skills.join(' ');
+
     for (const [category, termList] of Object.entries(knownSkills)) {
       termList.forEach((term) => {
-        const regex = new RegExp(`\\b${term.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i');
-        if (regex.test(lowerRaw)) {
-          const formatted = term
-            .split(' ')
-            .map((w) => (w.length <= 3 && !w.includes('.') ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-            .join(' ');
+        const matched =
+          matchesTechTerm(rawText, term, skillsSectionText) ||
+          matchesKeywordWithSynonyms(rawText, term, skillsSectionText);
+        if (matched) {
+          const formatted =
+            term === 'c++'
+              ? 'C++'
+              : term === 'c#'
+              ? 'C#'
+              : term === 'node.js'
+              ? 'Node.js'
+              : term === 'next.js'
+              ? 'Next.js'
+              : term === 'react.js'
+              ? 'React.js'
+              : term === 'express.js'
+              ? 'Express.js'
+              : term
+                  .split(' ')
+                  .map((w) => (w.length <= 3 && !w.includes('.') ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+                  .join(' ');
           if (!skills[category].includes(formatted)) {
             skills[category].push(formatted);
           }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ResumeAnalyzer, STRONG_ACTION_VERBS, WEAK_VERBS, TRACK_KEYWORDS } from '../../src/modules/resume/resume.analyzer';
+import { ResumeParser } from '../../src/modules/resume/resume.parser';
 
 describe('ATS Resume Analyzer Unit Tests', () => {
   const completeResume = {
@@ -208,5 +209,69 @@ describe('ATS Resume Analyzer Unit Tests', () => {
     expect(result.matchedKeywords).toContain('redis');
     expect(result.missingKeywords).toContain('kubernetes');
     expect(result.missingKeywords).toContain('graphql');
+  });
+
+  it('should match synonyms (CPP, OS, DB, Networks, OOPs, DSA) and never falsely match Java inside JavaScript', () => {
+    const rawText = `
+      SHIV RAM SHARMA
+      Full-Stack Developer | Python, Django, React, JavaScript
+      TECHNICAL SKILLS
+      Languages: Python, JavaScript (Async), TypeScript, C, C++, HTML5, CSS3
+      Databases: PostgreSQL, MySQL, MongoDB, Mongoose, SQLite, Redis
+      Tools: Git, Docker, Jest, Vitest
+      CS Fundamentals: DSA, Problem Solving, Object-Oriented Programming, System Design, Concurrency, Database Management, OS, Networks
+    `;
+    const parsed = ResumeParser.parseTextToResume(rawText, 'sde');
+    const result = ResumeAnalyzer.analyze(parsed, undefined, rawText);
+
+    // Every keyword present in Shiv Ram's resume MUST be matched
+    for (const kw of [
+      'c++',
+      'python',
+      'data structures',
+      'algorithms',
+      'system design',
+      'object-oriented programming',
+      'problem solving',
+      'operating systems',
+      'database management',
+      'computer networks',
+      'concurrency',
+      'git',
+      'sql',
+    ]) {
+      expect(result.matchedKeywords, `Expected "${kw}" to match`).toContain(kw);
+    }
+
+    // JavaScript MUST NOT falsely match Java
+    expect(result.matchedKeywords).not.toContain('java');
+    expect(result.missingKeywords).toEqual(['java']);
+  });
+
+  it('should recognize CPP/DBMS/DB/CN/OOPs abbreviations and avoid false hits on prose words', () => {
+    const abbrText = `
+      TECHNICAL SKILLS
+      Languages: CPP, Python
+      CS Fundamentals: OOPs, DB, CN, OS, DSA
+      EXPERIENCE
+      Worked across those services and wanted to go to market faster.
+    `;
+    const parsed = ResumeParser.parseTextToResume(abbrText, 'sde');
+    const result = ResumeAnalyzer.analyze(parsed, undefined, abbrText);
+
+    expect(result.matchedKeywords).toContain('c++');
+    expect(result.matchedKeywords).toContain('operating systems');
+    expect(result.matchedKeywords).toContain('database management');
+    expect(result.matchedKeywords).toContain('computer networks');
+    expect(result.matchedKeywords).toContain('object-oriented programming');
+
+    // Prose-only resume must NOT match "OS" (from across/those) or "go" (from "go to market")
+    const proseOnly = ResumeParser.parseTextToResume('We worked across those teams to go to production quickly.', 'devops');
+    const proseRes = ResumeAnalyzer.analyze(proseOnly, undefined, 'We worked across those teams to go to production quickly.');
+    expect(proseRes.matchedKeywords).not.toContain('networking');
+
+    const backendProse = ResumeParser.parseTextToResume('We go to production quickly and build across teams.', 'backend');
+    const backendRes = ResumeAnalyzer.analyze(backendProse, undefined, 'We go to production quickly and build across teams.');
+    expect(backendRes.matchedKeywords).not.toContain('go');
   });
 });
